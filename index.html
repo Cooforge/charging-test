@@ -1,434 +1,486 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b1120" />
-  <title>Giám Sát Pin Pro — Đo Thời Gian Sạc Chính Xác</title>
+  <meta name="theme-color" content="#070b14" />
+  <title>Giám Sát Pin Thực Tế &amp; Sạc Siêu Nhanh</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          },
+          colors: {
+            surface: {
+              950: '#070b14',
+              900: '#0d1424',
+              850: '#121b30',
+              800: '#18243e'
+            }
+          }
+        }
+      }
+    };
+  </script>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <div class="container">
-    <!-- HEADER -->
-    <header class="header">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="7" width="16" height="10" rx="2" ry="2"></rect>
-            <line x1="22" y1="11" x2="22" y2="13"></line>
-            <path d="M10 9.5L8 12.5h3l-1.5 2.5"></path>
-          </svg>
+<body class="bg-slate-50 text-slate-900 dark:bg-surface-950 dark:text-slate-100 min-h-screen transition-colors duration-200 selection:bg-emerald-500/30">
+
+  <!-- Hidden canvas & video for universal OS Picture-in-Picture fallback -->
+  <canvas id="pipCanvas" width="480" height="270" class="hidden"></canvas>
+  <video id="pipVideo" class="hidden" muted playsinline autoplay></video>
+
+  <!-- Main Container -->
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-white/90 dark:bg-surface-900/90 backdrop-blur border border-slate-200 dark:border-slate-800/80 rounded-2xl px-4 sm:px-5 py-3.5 shadow-sm">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 shrink-0">
+          <i data-lucide="battery-charging" class="w-5 h-5"></i>
         </div>
-        <div>
-          <h1 class="brand-title">Giám Sát Pin Pro</h1>
-          <div class="brand-sub">
-            <span id="liveDot" class="dot-live"></span>
-            <span id="modeHeaderLabel">Đang kết nối cảm biến pin thiết bị...</span>
-            <span>•</span>
-            <span id="saveStatusHeader">Tự động lưu</span>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Giám Sát Pin Thực Tế</h1>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="modeBadge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="modeBadgeText">Đang kết nối thiết bị...</span>
+            </span>
+            <span id="persistBadge" class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums hidden sm:inline">
+              Đã lưu tự động
+            </span>
           </div>
         </div>
       </div>
-      <div class="header-actions">
-        <button id="toggleSimBtn" class="btn btn-info" type="button" title="Chuyển giữa Pin thật và Chế độ mô phỏng kiểm thử">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-          <span id="toggleSimText">Chế độ thử nghiệm</span>
+
+      <div class="flex items-center gap-2">
+        <button id="btnFloatPrimary" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-500 hover:bg-sky-600 active:scale-[0.98] text-white shadow-md shadow-sky-500/20 transition cursor-pointer">
+          <i data-lucide="picture-in-picture-2" class="w-4 h-4"></i>
+          <span>Cửa sổ nổi</span>
         </button>
-        <button id="themeBtn" class="btn" type="button" title="Đổi giao diện Sáng / Tối">
-          <span id="themeIcon">🌙</span>
+        <button id="btnSound" type="button" title="Bật/tắt âm báo đầy pin" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-surface-800 text-slate-600 dark:text-slate-300 transition cursor-pointer">
+          <i data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+        <button id="btnTheme" type="button" title="Đổi giao diện Sáng/Tối" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-surface-800 text-slate-600 dark:text-slate-300 transition cursor-pointer">
+          <i data-lucide="sun" class="w-4 h-4"></i>
         </button>
       </div>
     </header>
 
-    <!-- NOTICE BANNER -->
-    <div id="apiNotice" class="notice-banner">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"></circle>
-        <line x1="12" y1="8" x2="12" y2="12"></line>
-        <line x1="12" y1="16" x2="12.01" y2="16"></line>
-      </svg>
-      <div id="apiNoticeText"></div>
+    <!-- Notice bar if browser doesn't expose real Battery API -->
+    <div id="apiNoticeBanner" class="hidden rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm text-amber-800 dark:text-amber-200 flex items-start gap-3">
+      <i data-lucide="info" class="w-4 h-4 mt-0.5 shrink-0 text-amber-500"></i>
+      <div class="space-y-1 flex-1">
+        <p id="apiNoticeText" class="leading-relaxed"></p>
+      </div>
     </div>
 
-    <!-- SIMULATION CONTROLS (shown when simulation mode is ON) -->
-    <section id="simBar" class="sim-bar" style="display:none;">
-      <div class="card-header" style="margin-bottom:4px;">
+    <!-- Full 100% Banner (Auto-Stop) -->
+    <div id="fullChargeBanner" class="hidden rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-500/15 via-teal-500/15 to-cyan-500/15 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+        </div>
         <div>
-          <div class="card-title" style="color:var(--info);">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-            Bảng điều khiển Chế độ thử nghiệm (Mô phỏng)
-          </div>
-          <div class="card-sub">Dùng để kiểm thử ngay kịch bản: cắm sạc 10% → chưa tính ETA → lên 11% → lên 12% tự tính chính xác → đầy 100% hoặc rút sạc tự dừng.</div>
+          <p class="font-bold text-emerald-700 dark:text-emerald-300 text-sm sm:text-base">Pin đã sạc đầy 100% — Đã tự động dừng tính giờ</p>
+          <p id="fullChargeSummary" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 tabular-nums"></p>
         </div>
-        <button id="simExitBtn" class="btn btn-sm" type="button">Quay lại Pin thật</button>
       </div>
-      <div class="sim-controls">
-        <label class="sim-field">
-          Pin bắt đầu (%)
-          <input id="simLevelInput" type="number" min="1" max="100" value="10" />
-        </label>
-        <button id="simSetLevelBtn" class="btn btn-sm" type="button">Đặt %</button>
-        <button id="simPlugBtn" class="btn btn-sm btn-primary" type="button">Cắm sạc</button>
-        <button id="simUnplugBtn" class="btn btn-sm btn-warn" type="button">Rút sạc</button>
-        <button id="simStepPlusBtn" class="btn btn-sm" type="button">+1% ngay (giả lập +30s)</button>
-        <label class="sim-field">
-          Tốc độ sạc tự động
-          <select id="simAutoSpeed">
-            <option value="0">Tắt tự tăng</option>
-            <option value="60">Nhanh (1% / 2 giây)</option>
-            <option value="30">Vừa (1% / 5 giây)</option>
-            <option value="10">Chậm (1% / 15 giây)</option>
-          </select>
-        </label>
-        <button id="simStepTimeBtn" class="btn btn-sm" type="button" title="Giả lập thiết bị bị đóng tab / tắt nguồn 10 phút rồi mở lại">Giả lập +10 phút mất điện</button>
-      </div>
-    </section>
+      <button id="btnDismissFull" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer">
+        Bắt đầu phiên mới
+      </button>
+    </div>
 
-    <!-- TABS -->
-    <nav class="tabs" role="tablist" aria-label="Điều hướng chính">
-      <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-        Tổng quan
-      </button>
-      <button class="tab-btn" data-tab="steps" role="tab" aria-selected="false">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        Nhật ký từng %
-      </button>
-      <button class="tab-btn" data-tab="history" role="tab" aria-selected="false">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        Lịch sử sạc (<span id="historyCountTab">0</span>)
-      </button>
-      <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .69.4 1.32 1.02 1.58.19.08.39.12.59.12H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Cài đặt & Lưu trữ
-      </button>
-    </nav>
+    <!-- Hero Telemetry Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-    <!-- TAB 1: OVERVIEW -->
-    <section id="tab-overview" class="tab-panel active">
-      <div class="hero-grid">
-        <!-- Left Gauge -->
-        <div class="card hero-gauge-card">
-          <div id="statusPill" class="status-pill unplugged">
-            <span id="statusPillText">Chưa cắm sạc</span>
+      <!-- Left: Circular Gauge Card -->
+      <div class="lg:col-span-5 bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-between shadow-sm">
+        <div class="w-full flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span id="sourceLabel" class="inline-flex items-center gap-1.5">
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+            Nguồn: Battery API
+          </span>
+          <span id="statusPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-surface-800 text-slate-700 dark:text-slate-300">
+            ĐANG ĐỌC...
+          </span>
+        </div>
+
+        <!-- SVG Ring Gauge -->
+        <div class="relative w-56 h-56 sm:w-64 sm:h-64 my-4 flex items-center justify-center">
+          <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220" aria-label="Biểu đồ phần trăm pin">
+            <defs>
+              <linearGradient id="chargeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#10b981" />
+                <stop offset="50%" stop-color="#34d399" />
+                <stop offset="100%" stop-color="#38bdf8" />
+              </linearGradient>
+              <linearGradient id="warnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f59e0b" />
+                <stop offset="100%" stop-color="#fbbf24" />
+              </linearGradient>
+              <linearGradient id="lowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f43f5e" />
+                <stop offset="100%" stop-color="#fb7185" />
+              </linearGradient>
+            </defs>
+            <circle cx="110" cy="110" r="94" stroke="currentColor" stroke-width="14" fill="none" class="text-slate-200/80 dark:text-surface-800" />
+            <circle id="gaugeProgress" cx="110" cy="110" r="94" stroke="url(#chargeGrad)" stroke-width="14" stroke-linecap="round" fill="none"
+              stroke-dasharray="590.62" stroke-dashoffset="590.62" />
+          </svg>
+
+          <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+            <div id="boltIconWrap" class="mb-1 hidden text-emerald-500">
+              <i data-lucide="zap" class="w-7 h-7 fill-emerald-500 bolt-active"></i>
+            </div>
+            <div class="flex items-baseline justify-center">
+              <span id="batteryLevelText" class="text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums">--</span>
+              <span class="text-xl sm:text-2xl font-bold text-slate-400 ml-0.5">%</span>
+            </div>
+            <span id="gaugeSubtext" class="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">Đang kiểm tra trạng thái pin</span>
+            <span id="timerStateTag" class="mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hidden">
+              Đang tự động tính giờ
+            </span>
           </div>
+        </div>
 
-          <div class="gauge-wrap">
-            <svg class="gauge-svg" viewBox="0 0 220 220">
-              <circle class="gauge-bg" cx="110" cy="110" r="92"></circle>
-              <circle id="gaugeRing" class="gauge-fg" cx="110" cy="110" r="92"
-                stroke-dasharray="578.05" stroke-dashoffset="578.05"></circle>
-            </svg>
-            <div class="gauge-center">
-              <div id="gaugeBolt" class="gauge-bolt">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+        <!-- Charging Range Bar: Sạc từ -% đến -% -->
+        <div class="w-full bg-slate-100 dark:bg-surface-850 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between text-xs sm:text-sm">
+            <span class="text-slate-500 dark:text-slate-400 font-medium">Khoảng sạc phiên này</span>
+            <span id="chargeRangeText" class="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">Sạc từ --% đến --%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 dark:bg-surface-800 rounded-full overflow-hidden relative">
+            <div id="rangeStartBar" class="h-full bg-slate-400/50 dark:bg-slate-600/70 absolute left-0 top-0" style="width: 0%;"></div>
+            <div id="rangeAddedBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 absolute top-0 transition-all duration-500" style="left: 0%; width: 0%;"></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            <span>Bắt đầu: <strong id="rangeStartVal" class="text-slate-700 dark:text-slate-200">--%</strong></span>
+            <span>Đã nạp: <strong id="rangeDeltaVal" class="text-emerald-600 dark:text-emerald-400">+0.00%</strong></span>
+            <span>Mục tiêu: <strong id="rangeTargetVal" class="text-slate-700 dark:text-slate-200">100%</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: 4 Primary KPI Cards + Super-Fast Charging Power -->
+      <div class="lg:col-span-7 flex flex-col gap-4">
+
+        <!-- Featured Super-Fast Charging Power Banner (20.99% showcase) -->
+        <div class="relative overflow-hidden bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700 dark:from-emerald-900/90 dark:via-teal-900/90 dark:to-sky-950 border border-emerald-400/30 rounded-3xl p-5 sm:p-6 text-white shadow-lg">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <i data-lucide="zap" class="w-4 h-4 text-amber-300 fill-amber-300"></i>
+                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-100">Công suất sạc siêu nhanh</span>
               </div>
-              <div class="gauge-pct tabular"><span id="batteryPct">--</span><span>%</span></div>
-              <div id="gaugeSubLabel" class="gauge-label">Đang đọc trạng thái...</div>
-            </div>
-          </div>
-
-          <div class="range-banner">
-            <div>
-              <div class="card-sub">Phiên sạc hiện tại / gần nhất</div>
-              <div class="range-text">
-                Sạc từ <span id="rangeStart" class="range-highlight">--%</span>
-                đến <span id="rangeEnd" class="range-highlight">--%</span>
+              <div class="flex items-baseline gap-2.5 flex-wrap">
+                <span id="powerRateValue" class="text-4xl sm:text-5xl font-black tracking-tight tabular-nums">0.00%</span>
+                <span id="powerRateUnit" class="text-sm font-medium text-emerald-100/90">/ giờ</span>
               </div>
+              <p id="powerTierText" class="text-xs sm:text-sm text-emerald-100/90">
+                Đang đo tốc độ nạp thực tế...
+              </p>
             </div>
-            <div id="rangeDelta" class="range-delta tabular">+0%</div>
+
+            <div class="bg-white/10 backdrop-blur border border-white/15 rounded-2xl px-4 py-3 text-right min-w-[140px]">
+              <div class="text-[11px] uppercase tracking-wider text-emerald-100/80 font-medium">Ước tính công suất</div>
+              <div id="wattEstimateText" class="text-xl sm:text-2xl font-extrabold tabular-nums mt-0.5">-- W</div>
+              <div id="wattBasisText" class="text-[11px] text-emerald-100/75 tabular-nums">Tham khảo theo %/giờ</div>
+            </div>
           </div>
 
-          <div class="progress-track-wrap" style="width:100%;">
-            <div class="progress-track-head">
-              <span>0%</span>
-              <span id="targetMarkLabel">Mục tiêu nhắc: 80%</span>
-              <span>100%</span>
-            </div>
-            <div class="progress-track">
-              <div id="barStart" class="progress-fill-start" style="width:0%"></div>
-              <div id="barCharged" class="progress-fill-charged" style="left:0%;width:0%"></div>
-              <div id="barTarget" class="progress-target-mark" style="left:80%"></div>
-            </div>
+          <div class="mt-4 pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100/90">
+            <span id="powerExampleHint">Minh họa hiển thị độ chính xác 2 chữ số thập phân: <strong class="font-mono text-amber-200">20.99%</strong></span>
+            <button id="btnToggleRateUnit" type="button" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold transition cursor-pointer">
+              Đổi sang %/phút
+            </button>
           </div>
         </div>
 
-        <!-- Right Timers -->
-        <div class="card timer-stack">
-          <div id="elapsedBox" class="big-timer-box">
-            <div class="big-timer-label">
-              <span>Thời gian đã sạc</span>
-              <span id="stopReasonBadge" class="badge badge-amber">Đang chờ cắm sạc</span>
+        <!-- 4 Telemetry Cards -->
+        <div class="grid grid-cols-2 gap-3.5 sm:gap-4 flex-1">
+          <!-- Elapsed Timer -->
+          <div class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Thời gian đã sạc</span>
+              <i data-lucide="timer" class="w-4 h-4 text-emerald-500"></i>
             </div>
-            <div id="elapsedTimer" class="big-timer-value">00:00:00</div>
-            <div id="elapsedMeta" class="big-timer-meta">
-              Tự động đếm ngay khi cắm sạc. Tự động dừng khi đầy <strong>100%</strong> hoặc <strong>rút sạc</strong>.
-            </div>
-          </div>
-
-          <div id="etaBox" class="big-timer-box waiting">
-            <div class="big-timer-label">
-              <span>Thời gian ước tính còn lại (đến 100%)</span>
-              <span id="etaStatusBadge" class="badge badge-amber">Chưa đủ dữ liệu</span>
-            </div>
-            <div id="etaValue" class="big-timer-value small-msg">
-              Chưa cắm sạc để bắt đầu đo
-            </div>
-            <div id="etaMeta" class="big-timer-meta">
-              Khi mới cắm (ví dụ 10%), hệ thống chưa tính ước tính. Sau khi lên 11% rồi lên 12%, hệ thống tự tính thời gian còn lại dựa trên tốc độ thực đo chính xác.
+            <div class="mt-3">
+              <div id="elapsedTimer" class="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums">00:00:00</div>
+              <p id="timerNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Tự chạy khi cắm sạc, dừng ở 100%</p>
             </div>
           </div>
 
-          <div id="formulaBox" class="formula-box">
-            <strong>Công thức đo thực tế:</strong> Bỏ qua bước % lẻ đầu tiên khi mới cắm sạc (ví dụ từ <code>10% → 11%</code> vì không biết máy đang ở 10.1% hay 10.9%). Bắt đầu từ mốc tròn đầu tiên (<code>11% → 12%</code> trở đi), tính chính xác <code>(t_hiện_tại − t_mốc_tròn_đầu) / Δ% × (100% − %_hiện_tại)</code>.
+          <!-- Remaining Time -->
+          <div class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Dự kiến đầy 100%</span>
+              <i data-lucide="hourglass" class="w-4 h-4 text-sky-500"></i>
+            </div>
+            <div class="mt-3">
+              <div id="remainingTimer" class="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums">--:--:--</div>
+              <p id="remainingNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Tính tự động theo tốc độ thực</p>
+            </div>
           </div>
 
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-            <span id="etaClockText" class="card-sub">Dự kiến đầy 100% lúc: <strong>--:--:--</strong></span>
-            <span id="etaTargetText" class="card-sub">Dự kiến đạt <strong id="etaTargetPctNum">80</strong>%: <strong>--:--:--</strong></span>
+          <!-- Charge Start Time -->
+          <div class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Bắt đầu lúc</span>
+              <i data-lucide="clock" class="w-4 h-4 text-violet-500"></i>
+            </div>
+            <div class="mt-3">
+              <div id="startTimeText" class="text-xl sm:text-2xl font-bold font-mono tabular-nums">--:--:--</div>
+              <p id="startDateText" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Chưa có phiên sạc</p>
+            </div>
+          </div>
+
+          <!-- Expected Finish Clock Time -->
+          <div class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Hoàn tất lúc</span>
+              <i data-lucide="alarm-clock-check" class="w-4 h-4 text-amber-500"></i>
+            </div>
+            <div class="mt-3">
+              <div id="etaClockText" class="text-xl sm:text-2xl font-bold font-mono tabular-nums">--:--:--</div>
+              <p id="etaClockNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Tự động cập nhật liên tục</p>
+            </div>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- METRICS GRID -->
-      <div class="metrics-grid">
-        <div class="metric-card">
-          <div class="metric-label">Tốc độ sạc đo được</div>
-          <div id="mSpeedSec" class="metric-val">-- / 1%</div>
-          <div id="mSpeedHour" class="metric-sub">-- % / giờ</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Bắt đầu phiên sạc</div>
-          <div id="mStartTime" class="metric-val">--:--:--</div>
-          <div id="mStartDate" class="metric-sub">--/--/----</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Kết thúc / Cập nhật cuối</div>
-          <div id="mEndTime" class="metric-val">--:--:--</div>
-          <div id="mEndSub" class="metric-sub">Chưa có dữ liệu</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Phần trăm đã nạp</div>
-          <div id="mGained" class="metric-val">+0%</div>
-          <div id="mRemaining" class="metric-sub">Còn thiếu --% đến 100%</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Mốc đo chuẩn ETA</div>
-          <div id="mAnchor" class="metric-val">--%</div>
-          <div id="mAnchorSub" class="metric-sub">Chờ mốc tròn đầu</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Ước tính của hệ điều hành</div>
-          <div id="mOsTime" class="metric-val">--</div>
-          <div id="mOsSub" class="metric-sub">Tham chiếu từ Battery API</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Tốc độ TB toàn lịch sử</div>
-          <div id="mAvgHist" class="metric-val">-- / 1%</div>
-          <div id="mHistCount" class="metric-sub">0 phiên đã lưu</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Bảo toàn dữ liệu</div>
-          <div id="mPersist" class="metric-val" style="color:var(--accent);">An toàn</div>
-          <div id="mPersistSub" class="metric-sub">Lưu tức thời vào bộ nhớ máy</div>
-        </div>
-      </div>
+    <!-- Floating Window & Mode Controls -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-      <!-- CHARTS -->
-      <div class="two-col">
-        <div class="card">
-          <div class="card-header">
+      <!-- Real Floating Window Options -->
+      <div class="lg:col-span-6 bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-3xl p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-500 flex items-center justify-center">
+              <i data-lucide="external-link" class="w-4 h-4"></i>
+            </div>
             <div>
-              <div class="card-title">Đường cong phần trăm pin (%) theo thời gian</div>
-              <div class="card-sub">Theo dõi trực tiếp tiến độ tăng % trong phiên hiện tại / gần nhất</div>
+              <h2 class="text-sm sm:text-base font-bold">Cửa sổ nổi thoát khỏi trình duyệt</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Luôn nổi trên màn hình ngay cả khi chuyển ứng dụng</p>
             </div>
           </div>
-          <div class="chart-box">
-            <svg id="levelChart" viewBox="0 0 560 220" preserveAspectRatio="none"></svg>
-            <div id="levelChartEmpty" class="chart-empty">
-              Chưa đủ dữ liệu để vẽ đường cong. Hãy cắm sạc (hoặc bật Chế độ thử nghiệm).
-            </div>
-          </div>
+          <span id="pipSupportBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-surface-800 text-slate-600 dark:text-slate-300">Đang kiểm tra</span>
         </div>
 
-        <div class="card">
-          <div class="card-header">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button id="btnDocPiP" type="button" class="flex flex-col items-start gap-1 p-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-left transition cursor-pointer">
+            <span class="flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-300">
+              <i data-lucide="app-window" class="w-3.5 h-3.5"></i> Document PiP
+            </span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Cửa sổ HTML thật ngoài trình duyệt (Chrome/Edge)</span>
+          </button>
+
+          <button id="btnVideoPiP" type="button" class="flex flex-col items-start gap-1 p-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-left transition cursor-pointer">
+            <span class="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+              <i data-lucide="monitor-up" class="w-3.5 h-3.5"></i> Video PiP
+            </span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Cửa sổ nổi OS tương thích đa nền tảng</span>
+          </button>
+
+          <button id="btnMiniWidget" type="button" class="flex flex-col items-start gap-1 p-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-surface-850 hover:bg-slate-200/80 dark:hover:bg-surface-800 text-left transition cursor-pointer">
+            <span class="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+              <i data-lucide="move" class="w-3.5 h-3.5"></i> Mini kéo thả
+            </span>
+            <span class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Hiện góc màn hình khi PiP bị chặn</span>
+          </button>
+        </div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          Mẹo: Mở file HTML này trực tiếp trên <strong>Chrome / Edge máy tính</strong> để dùng cửa sổ nổi <em>Document PiP</em> tách hẳn khỏi trình duyệt, hoặc dùng <em>Video PiP</em> trên điện thoại Android.
+        </p>
+      </div>
+
+      <!-- Mode Switcher & Settings -->
+      <div class="lg:col-span-6 bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-3xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+            </div>
             <div>
-              <div class="card-title">Thời gian nạp cho từng 1% (giây)</div>
-              <div class="card-sub">Cột đầu (màu vàng) là bước lẻ ban đầu — không dùng tính ETA</div>
+              <h2 class="text-sm sm:text-base font-bold">Chế độ đo &amp; Cấu hình sạc</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Chuyển đổi thiết bị thật hoặc kiểm thử 20.99%</p>
             </div>
           </div>
-          <div class="chart-box">
-            <svg id="stepChart" viewBox="0 0 560 220" preserveAspectRatio="none"></svg>
-            <div id="stepChartEmpty" class="chart-empty">
-              Khi pin tăng từ mốc % đầu lên các mốc tiếp theo, biểu đồ từng % sẽ tự hiện.
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- TAB 2: STEP LOG -->
-    <section id="tab-steps" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Nhật ký chi tiết từng mốc phần trăm (%)</div>
-            <div class="card-sub" id="stepSummarySub">Ghi nhận thời điểm chính xác đến từng giây mỗi khi pin tăng 1%</div>
-          </div>
-          <span id="stepSessionRangeBadge" class="badge badge-blue">Phiên: --% → --%</span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Bước</th>
-                <th>Mốc %</th>
-                <th>Thời điểm ghi nhận</th>
-                <th>Thời gian tăng</th>
-                <th>Vai trò tính ETA</th>
-              </tr>
-            </thead>
-            <tbody id="stepsTableBody">
-              <tr>
-                <td colspan="5" class="empty-state">Chưa có dữ liệu bước sạc trong phiên này.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: HISTORY -->
-    <section id="tab-history" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Lịch sử các phiên sạc đã lưu</div>
-            <div class="card-sub">Tự động lưu vĩnh viễn trên thiết bị kể cả khi thoát màn hình, đóng tab hoặc tắt nguồn</div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="exportCsvBtn" class="btn btn-sm" type="button">Xuất CSV</button>
-            <button id="exportJsonBtn" class="btn btn-sm" type="button">Sao lưu JSON</button>
-            <button id="importJsonBtn" class="btn btn-sm" type="button">Khôi phục JSON</button>
-            <input id="importFileInput" class="hidden-input" type="file" accept=".json,application/json" />
-            <button id="clearHistoryBtn" class="btn btn-sm btn-danger" type="button">Xóa lịch sử</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Thời gian bắt đầu</th>
-                <th>Kết thúc</th>
-                <th>Khoảng sạc</th>
-                <th>Thời lượng</th>
-                <th>Tốc độ TB</th>
-                <th>Lý do dừng</th>
-                <th>Nguồn</th>
-              </tr>
-            </thead>
-            <tbody id="historyTableBody">
-              <tr>
-                <td colspan="7" class="empty-state">Chưa có phiên sạc nào hoàn thành.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: SETTINGS -->
-    <section id="tab-settings" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Cài đặt & Quản lý dữ liệu</div>
-            <div class="card-sub">Mọi thay đổi đều được lưu tự động trên trình duyệt thiết bị của bạn</div>
+          <!-- Toggle Real vs Demo -->
+          <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-surface-850 border border-slate-200 dark:border-slate-700/80">
+            <button id="btnModeReal" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">Thiết bị thật</button>
+            <button id="btnModeDemo" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer">Mô phỏng thử</button>
           </div>
         </div>
 
-        <div class="setting-row">
-          <div>
-            <div class="setting-title">Âm thanh thông báo</div>
-            <div class="setting-desc">Phát âm báo ngắn (Web Audio) khi cắm sạc, rút sạc, đạt mức mục tiêu hoặc đầy 100%.</div>
-          </div>
-          <label class="switch">
-            <input id="optSound" type="checkbox" checked />
-            <span class="slider"></span>
+        <!-- Settings Controls -->
+        <div>
+          <label class="space-y-1 block">
+            <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Mục tiêu tự dừng (%)</span>
+            <input id="inputTarget" type="number" min="20" max="100" step="1" value="100"
+              class="w-full px-3 py-2 rounded-xl text-sm font-semibold tabular-nums bg-slate-100 dark:bg-surface-850 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </label>
         </div>
 
-        <div class="setting-row">
-          <div>
-            <div class="setting-title">Mức pin nhắc mục tiêu (<span id="optTargetVal">80</span>%)</div>
-            <div class="setting-desc">Hiển thị vạch mục tiêu trên thanh tiến độ và báo âm thanh khi sạc tới mức này.</div>
+        <!-- Demo Simulation Controls (visible only in Demo mode) -->
+        <div id="demoControls" class="hidden rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+              <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+              Điều khiển kiểm thử (Không ảnh hưởng pin thật)
+            </span>
+            <button id="btnDemoPresetFast" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition cursor-pointer">
+              Nạp mẫu 20.99%
+            </button>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <input id="optTargetRange" type="range" min="50" max="100" step="5" value="80" style="width:130px;accent-color:var(--accent);" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="flex justify-between mb-1">
+                <span>% pin ban đầu</span>
+                <strong id="demoLevelLabel" class="tabular-nums">65%</strong>
+              </div>
+              <input id="demoLevelSlider" type="range" min="1" max="99" value="65" class="w-full accent-emerald-500 cursor-pointer" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1">
+                <span>Tốc độ sạc giả lập</span>
+                <strong id="demoRateLabel" class="tabular-nums">20.99%</strong>
+              </div>
+              <input id="demoRateSlider" type="range" min="1" max="200" step="0.01" value="20.99" class="w-full accent-sky-500 cursor-pointer" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnDemoToggleCharge" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer">
+              Bắt đầu sạc thử
+            </button>
+            <button id="btnDemoBoost99" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition cursor-pointer">
+              Nhảy tới 98% (thử tự dừng)
+            </button>
           </div>
         </div>
 
-        <div class="setting-row">
-          <div>
-            <div class="setting-title">Giữ sáng màn hình (Wake Lock)</div>
-            <div class="setting-desc">Tùy chọn giữ màn hình sáng khi đang mở trang. Dù bạn tắt màn hình, đóng tab hay tắt nguồn, dữ liệu vẫn không mất vì đã lưu theo mốc thời gian thực (epoch ms).</div>
-          </div>
-          <label class="switch">
-            <input id="optWakeLock" type="checkbox" />
-            <span class="slider"></span>
+        <!-- Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="btnResetSession" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-surface-850 hover:bg-slate-200 dark:hover:bg-surface-800 border border-slate-200 dark:border-slate-700 transition cursor-pointer">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Đặt lại phiên sạc
+          </button>
+          <button id="btnExportData" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-surface-850 hover:bg-slate-200 dark:hover:bg-surface-800 border border-slate-200 dark:border-slate-700 transition cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Sao lưu JSON
+          </button>
+          <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-surface-850 hover:bg-slate-200 dark:hover:bg-surface-800 border border-slate-200 dark:border-slate-700 transition cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i> Khôi phục JSON
+            <input id="inputImportData" type="file" accept=".json,application/json" class="hidden" />
           </label>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-title">Dừng phiên sạc hiện tại thủ công</div>
-            <div class="setting-desc">Lưu phiên đang chạy vào lịch sử ngay lập tức (nếu muốn chốt phiên trước khi khởi động lại thiết bị).</div>
-          </div>
-          <button id="manualStopBtn" class="btn btn-sm btn-warn" type="button">Chốt phiên ngay</button>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-title">Lưu trữ & Đồng bộ offline</div>
-            <div class="setting-desc">Trang web này chạy 100% cục bộ không cần internet, không gửi dữ liệu pin ra ngoài.</div>
-          </div>
-          <button id="resetAllBtn" class="btn btn-sm btn-danger" type="button">Đặt lại toàn bộ</button>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top:16px;">
-        <div class="card-title" style="margin-bottom:8px;">Cơ chế chống mất dữ liệu khi thoát màn hình / đóng tab / tắt nguồn</div>
-        <div style="font-size:0.84rem;color:var(--text-muted);line-height:1.65;">
-          Ứng dụng sử dụng <strong>mốc thời gian đồng hồ thực (<code>Date.now()</code>)</strong> thay vì bộ đếm tăng dần từng giây, kết hợp lưu tự động vào <code>localStorage</code> ở mọi sự kiện: <code>chargingchange</code>, <code>levelchange</code>, <code>visibilitychange</code>, <code>pagehide</code>, <code>beforeunload</code> và nhịp lưu an toàn mỗi 2 giây khi đang sạc.<br/>
-          Khi bạn mở lại trang sau khi tắt màn hình hoặc khởi động lại thiết bị:<br/>
-          • Nếu máy <strong>vẫn đang sạc (&lt; 100%)</strong>: tự động nối tiếp đồng hồ chính xác từ thời điểm cắm sạc ban đầu.<br/>
-          • Nếu máy <strong>đã đạt 100%</strong>: tự động chốt và dừng đồng hồ tại mốc đầy 100%.<br/>
-          • Nếu máy <strong>đã rút sạc</strong>: tự động dừng đồng hồ và lưu khoảng sạc <code>từ X% đến Y%</code> vào lịch sử.
+          <button id="btnClearHistory" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 transition cursor-pointer ml-auto">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa lịch sử
+          </button>
         </div>
       </div>
     </section>
 
-    <footer class="footer-note">
-      Giám Sát Pin Pro • Chạy cục bộ 100% trên thiết bị • Tự động lưu không mất dữ liệu<br/>
-      Lưu ý: Chrome / Edge / Opera trên Android & Desktop hỗ trợ đọc pin thật qua Battery Status API. Safari iOS & Firefox có thể giới hạn API này — bạn vẫn dùng được đầy đủ Chế độ thử nghiệm.
+    <!-- Live Chart Section -->
+    <section class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-3xl p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold">Biểu đồ phần trăm pin theo thời gian thực</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Dữ liệu tự động lưu vào bộ nhớ thiết bị — tắt màn hình, đóng tab hay khởi động lại không mất</p>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <span>Điểm đã lưu: <strong id="chartPointCount" class="text-slate-700 dark:text-slate-200">0</strong></span>
+          <button id="btnClearChart" type="button" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-surface-800 transition cursor-pointer">
+            Làm mới biểu đồ
+          </button>
+        </div>
+      </div>
+      <div class="relative h-64 sm:h-72 w-full">
+        <canvas id="batteryChart"></canvas>
+      </div>
+    </section>
+
+    <!-- History Table -->
+    <section class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800/80 rounded-3xl p-5 shadow-sm space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold">Lịch sử các phiên sạc</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Ghi nhận tự động khoảng sạc (-% đến -%), thời gian thực và công suất trung bình</p>
+        </div>
+        <span id="historyCount" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-surface-850 text-slate-600 dark:text-slate-300 tabular-nums">0 phiên</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+              <th class="py-2.5 pr-4 font-semibold whitespace-nowrap">Thời gian bắt đầu</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Khoảng sạc</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Thời lượng</th>
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Công suất TB</th>
+              <th class="py-2.5 pl-3 font-semibold whitespace-nowrap">Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70">
+            <tr>
+              <td colspan="5" class="py-6 text-center text-slate-400">Chưa có phiên sạc nào được ghi lại. Hãy cắm sạc hoặc bật chế độ Mô phỏng để bắt đầu.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Device & Browser Honesty Card -->
+    <footer class="rounded-2xl border border-slate-200/80 dark:border-slate-800/70 bg-white/60 dark:bg-surface-900/50 px-4 py-3.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 space-y-1">
+      <p><strong>Khả năng tương thích &amp; Lưu trữ bền vững:</strong> Tất cả dữ liệu phiên sạc, mốc thời gian (<code class="font-mono">timestamp</code>), biểu đồ và lịch sử đều được lưu cục bộ bằng <code class="font-mono">localStorage</code> trên chính thiết bị của bạn. Khi bạn tắt màn hình, đóng tab hoặc bật lại máy, thời gian đã sạc vẫn được tính tiếp chính xác dựa trên đồng hồ hệ thống.</p>
+      <p><strong>Giới hạn trình duyệt thực tế:</strong> Phần trăm pin thật và trạng thái sạc hoạt động trực tiếp qua chuẩn <em>Battery Status API</em> (Chrome/Edge/Android/Opera). Trình duyệt Safari (iOS) không cho phép web đọc pin thật vì chính sách bảo mật — ứng dụng sẽ tự động chuyển sang chế độ thông báo rõ và cho phép kiểm thử. <strong>Giới hạn trình duyệt về Điện áp (V):</strong> Chuẩn <em>Battery Status API</em> trên web chỉ cung cấp 4 thông số thật là <strong>% pin, trạng thái sạc, thời gian sạc dự kiến và thời gian xả dự kiến</strong>. Trình duyệt web <strong>không có quyền</strong> đọc trực tiếp cảm biến điện áp (mV), dòng điện (mA) hay nhiệt độ (°C) từ phần cứng pin. Vì vậy, giá trị <strong>V</strong> và <strong>W</strong> hiển thị trên web chỉ là mức <strong>ước tính tham khảo</strong> theo đường cong pin Li-ion.</p>
     </footer>
   </div>
 
-  <!-- TOASTS -->
-  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  <!-- Draggable In-Page Mini Floating Window (Fallback) -->
+  <div id="miniWidget" class="hidden w-56 rounded-2xl bg-slate-900/95 text-white border border-emerald-500/40 backdrop-blur-md p-3.5 select-none">
+    <div id="miniWidgetHandle" class="flex items-center justify-between cursor-move pb-2 mb-2 border-b border-white/10">
+      <span class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
+        <i data-lucide="zap" class="w-3.5 h-3.5 fill-emerald-400"></i> Pin Nổi
+      </span>
+      <button id="btnCloseMini" type="button" class="text-slate-400 hover:text-white transition cursor-pointer" aria-label="Đóng cửa sổ nổi mini">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+    <div class="flex items-baseline justify-between">
+      <div class="text-3xl font-black tabular-nums"><span id="miniLevel">--</span>%</div>
+      <div id="miniRate" class="text-xs font-bold text-amber-300 tabular-nums">0.00%</div>
+    </div>
+    <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-300 tabular-nums">
+      <span id="miniRange">--% → --%</span>
+      <span id="miniTimer" class="font-mono">00:00:00</span>
+    </div>
+    <div class="mt-2 w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
+      <div id="miniBar" class="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300" style="width:0%"></div>
+    </div>
+  </div>
 
-  <!-- CONFIRM MODAL -->
-  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal">
-      <div id="modalTitle" class="modal-title">Xác nhận</div>
-      <div id="modalBody" class="modal-body">Bạn có chắc chắn?</div>
-      <div class="modal-actions">
-        <button id="modalCancel" class="btn" type="button">Hủy</button>
-        <button id="modalConfirm" class="btn btn-danger" type="button">Xác nhận</button>
+  <!-- Confirmation Modal (Replaces alert/confirm) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[9995] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <h3 id="confirmTitle" class="text-base font-bold">Xác nhận thao tác</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 dark:text-slate-300"></p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="confirmCancel" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-surface-800 cursor-pointer">Hủy</button>
+        <button id="confirmOk" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">Đồng ý</button>
       </div>
     </div>
   </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-4 z-[9999] flex flex-col gap-2 pointer-events-none max-w-xs"></div>
 
   <script src="script.js"></script>
 </body>
