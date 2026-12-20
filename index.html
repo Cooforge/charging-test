@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Giám Sát Pin Pro — Đo Thời Gian Sạc Chính Xác</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <!-- HEADER -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="16" height="10" rx="2" ry="2"></rect>
+            <line x1="22" y1="11" x2="22" y2="13"></line>
+            <path d="M10 9.5L8 12.5h3l-1.5 2.5"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Giám Sát Pin Pro</h1>
+          <div class="brand-sub">
+            <span id="liveDot" class="dot-live"></span>
+            <span id="modeHeaderLabel">Đang kết nối cảm biến pin thiết bị...</span>
+            <span>•</span>
+            <span id="saveStatusHeader">Tự động lưu</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="toggleSimBtn" class="btn btn-info" type="button" title="Chuyển giữa Pin thật và Chế độ mô phỏng kiểm thử">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          <span id="toggleSimText">Chế độ thử nghiệm</span>
+        </button>
+        <button id="themeBtn" class="btn" type="button" title="Đổi giao diện Sáng / Tối">
+          <span id="themeIcon">🌙</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- NOTICE BANNER -->
+    <div id="apiNotice" class="notice-banner">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <div id="apiNoticeText"></div>
+    </div>
+
+    <!-- SIMULATION CONTROLS (shown when simulation mode is ON) -->
+    <section id="simBar" class="sim-bar" style="display:none;">
+      <div class="card-header" style="margin-bottom:4px;">
+        <div>
+          <div class="card-title" style="color:var(--info);">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+            Bảng điều khiển Chế độ thử nghiệm (Mô phỏng)
+          </div>
+          <div class="card-sub">Dùng để kiểm thử ngay kịch bản: cắm sạc 10% → chưa tính ETA → lên 11% → lên 12% tự tính chính xác → đầy 100% hoặc rút sạc tự dừng.</div>
+        </div>
+        <button id="simExitBtn" class="btn btn-sm" type="button">Quay lại Pin thật</button>
+      </div>
+      <div class="sim-controls">
+        <label class="sim-field">
+          Pin bắt đầu (%)
+          <input id="simLevelInput" type="number" min="1" max="100" value="10" />
+        </label>
+        <button id="simSetLevelBtn" class="btn btn-sm" type="button">Đặt %</button>
+        <button id="simPlugBtn" class="btn btn-sm btn-primary" type="button">Cắm sạc</button>
+        <button id="simUnplugBtn" class="btn btn-sm btn-warn" type="button">Rút sạc</button>
+        <button id="simStepPlusBtn" class="btn btn-sm" type="button">+1% ngay (giả lập +30s)</button>
+        <label class="sim-field">
+          Tốc độ sạc tự động
+          <select id="simAutoSpeed">
+            <option value="0">Tắt tự tăng</option>
+            <option value="60">Nhanh (1% / 2 giây)</option>
+            <option value="30">Vừa (1% / 5 giây)</option>
+            <option value="10">Chậm (1% / 15 giây)</option>
+          </select>
+        </label>
+        <button id="simStepTimeBtn" class="btn btn-sm" type="button" title="Giả lập thiết bị bị đóng tab / tắt nguồn 10 phút rồi mở lại">Giả lập +10 phút mất điện</button>
+      </div>
+    </section>
+
+    <!-- TABS -->
+    <nav class="tabs" role="tablist" aria-label="Điều hướng chính">
+      <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        Tổng quan
+      </button>
+      <button class="tab-btn" data-tab="steps" role="tab" aria-selected="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Nhật ký từng %
+      </button>
+      <button class="tab-btn" data-tab="history" role="tab" aria-selected="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Lịch sử sạc (<span id="historyCountTab">0</span>)
+      </button>
+      <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .69.4 1.32 1.02 1.58.19.08.39.12.59.12H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Cài đặt & Lưu trữ
+      </button>
+    </nav>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="hero-grid">
+        <!-- Left Gauge -->
+        <div class="card hero-gauge-card">
+          <div id="statusPill" class="status-pill unplugged">
+            <span id="statusPillText">Chưa cắm sạc</span>
+          </div>
+
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 220 220">
+              <circle class="gauge-bg" cx="110" cy="110" r="92"></circle>
+              <circle id="gaugeRing" class="gauge-fg" cx="110" cy="110" r="92"
+                stroke-dasharray="578.05" stroke-dashoffset="578.05"></circle>
+            </svg>
+            <div class="gauge-center">
+              <div id="gaugeBolt" class="gauge-bolt">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+              </div>
+              <div class="gauge-pct tabular"><span id="batteryPct">--</span><span>%</span></div>
+              <div id="gaugeSubLabel" class="gauge-label">Đang đọc trạng thái...</div>
+            </div>
+          </div>
+
+          <div class="range-banner">
+            <div>
+              <div class="card-sub">Phiên sạc hiện tại / gần nhất</div>
+              <div class="range-text">
+                Sạc từ <span id="rangeStart" class="range-highlight">--%</span>
+                đến <span id="rangeEnd" class="range-highlight">--%</span>
+              </div>
+            </div>
+            <div id="rangeDelta" class="range-delta tabular">+0%</div>
+          </div>
+
+          <div class="progress-track-wrap" style="width:100%;">
+            <div class="progress-track-head">
+              <span>0%</span>
+              <span id="targetMarkLabel">Mục tiêu nhắc: 80%</span>
+              <span>100%</span>
+            </div>
+            <div class="progress-track">
+              <div id="barStart" class="progress-fill-start" style="width:0%"></div>
+              <div id="barCharged" class="progress-fill-charged" style="left:0%;width:0%"></div>
+              <div id="barTarget" class="progress-target-mark" style="left:80%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Timers -->
+        <div class="card timer-stack">
+          <div id="elapsedBox" class="big-timer-box">
+            <div class="big-timer-label">
+              <span>Thời gian đã sạc</span>
+              <span id="stopReasonBadge" class="badge badge-amber">Đang chờ cắm sạc</span>
+            </div>
+            <div id="elapsedTimer" class="big-timer-value">00:00:00</div>
+            <div id="elapsedMeta" class="big-timer-meta">
+              Tự động đếm ngay khi cắm sạc. Tự động dừng khi đầy <strong>100%</strong> hoặc <strong>rút sạc</strong>.
+            </div>
+          </div>
+
+          <div id="etaBox" class="big-timer-box waiting">
+            <div class="big-timer-label">
+              <span>Thời gian ước tính còn lại (đến 100%)</span>
+              <span id="etaStatusBadge" class="badge badge-amber">Chưa đủ dữ liệu</span>
+            </div>
+            <div id="etaValue" class="big-timer-value small-msg">
+              Chưa cắm sạc để bắt đầu đo
+            </div>
+            <div id="etaMeta" class="big-timer-meta">
+              Khi mới cắm (ví dụ 10%), hệ thống chưa tính ước tính. Sau khi lên 11% rồi lên 12%, hệ thống tự tính thời gian còn lại dựa trên tốc độ thực đo chính xác.
+            </div>
+          </div>
+
+          <div id="formulaBox" class="formula-box">
+            <strong>Công thức đo thực tế:</strong> Bỏ qua bước % lẻ đầu tiên khi mới cắm sạc (ví dụ từ <code>10% → 11%</code> vì không biết máy đang ở 10.1% hay 10.9%). Bắt đầu từ mốc tròn đầu tiên (<code>11% → 12%</code> trở đi), tính chính xác <code>(t_hiện_tại − t_mốc_tròn_đầu) / Δ% × (100% − %_hiện_tại)</code>.
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+            <span id="etaClockText" class="card-sub">Dự kiến đầy 100% lúc: <strong>--:--:--</strong></span>
+            <span id="etaTargetText" class="card-sub">Dự kiến đạt <strong id="etaTargetPctNum">80</strong>%: <strong>--:--:--</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- METRICS GRID -->
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-label">Tốc độ sạc đo được</div>
+          <div id="mSpeedSec" class="metric-val">-- / 1%</div>
+          <div id="mSpeedHour" class="metric-sub">-- % / giờ</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Bắt đầu phiên sạc</div>
+          <div id="mStartTime" class="metric-val">--:--:--</div>
+          <div id="mStartDate" class="metric-sub">--/--/----</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Kết thúc / Cập nhật cuối</div>
+          <div id="mEndTime" class="metric-val">--:--:--</div>
+          <div id="mEndSub" class="metric-sub">Chưa có dữ liệu</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Phần trăm đã nạp</div>
+          <div id="mGained" class="metric-val">+0%</div>
+          <div id="mRemaining" class="metric-sub">Còn thiếu --% đến 100%</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Mốc đo chuẩn ETA</div>
+          <div id="mAnchor" class="metric-val">--%</div>
+          <div id="mAnchorSub" class="metric-sub">Chờ mốc tròn đầu</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Ước tính của hệ điều hành</div>
+          <div id="mOsTime" class="metric-val">--</div>
+          <div id="mOsSub" class="metric-sub">Tham chiếu từ Battery API</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Tốc độ TB toàn lịch sử</div>
+          <div id="mAvgHist" class="metric-val">-- / 1%</div>
+          <div id="mHistCount" class="metric-sub">0 phiên đã lưu</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Bảo toàn dữ liệu</div>
+          <div id="mPersist" class="metric-val" style="color:var(--accent);">An toàn</div>
+          <div id="mPersistSub" class="metric-sub">Lưu tức thời vào bộ nhớ máy</div>
+        </div>
+      </div>
+
+      <!-- CHARTS -->
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Đường cong phần trăm pin (%) theo thời gian</div>
+              <div class="card-sub">Theo dõi trực tiếp tiến độ tăng % trong phiên hiện tại / gần nhất</div>
+            </div>
+          </div>
+          <div class="chart-box">
+            <svg id="levelChart" viewBox="0 0 560 220" preserveAspectRatio="none"></svg>
+            <div id="levelChartEmpty" class="chart-empty">
+              Chưa đủ dữ liệu để vẽ đường cong. Hãy cắm sạc (hoặc bật Chế độ thử nghiệm).
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Thời gian nạp cho từng 1% (giây)</div>
+              <div class="card-sub">Cột đầu (màu vàng) là bước lẻ ban đầu — không dùng tính ETA</div>
+            </div>
+          </div>
+          <div class="chart-box">
+            <svg id="stepChart" viewBox="0 0 560 220" preserveAspectRatio="none"></svg>
+            <div id="stepChartEmpty" class="chart-empty">
+              Khi pin tăng từ mốc % đầu lên các mốc tiếp theo, biểu đồ từng % sẽ tự hiện.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STEP LOG -->
+    <section id="tab-steps" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Nhật ký chi tiết từng mốc phần trăm (%)</div>
+            <div class="card-sub" id="stepSummarySub">Ghi nhận thời điểm chính xác đến từng giây mỗi khi pin tăng 1%</div>
+          </div>
+          <span id="stepSessionRangeBadge" class="badge badge-blue">Phiên: --% → --%</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bước</th>
+                <th>Mốc %</th>
+                <th>Thời điểm ghi nhận</th>
+                <th>Thời gian tăng</th>
+                <th>Vai trò tính ETA</th>
+              </tr>
+            </thead>
+            <tbody id="stepsTableBody">
+              <tr>
+                <td colspan="5" class="empty-state">Chưa có dữ liệu bước sạc trong phiên này.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HISTORY -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Lịch sử các phiên sạc đã lưu</div>
+            <div class="card-sub">Tự động lưu vĩnh viễn trên thiết bị kể cả khi thoát màn hình, đóng tab hoặc tắt nguồn</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="exportCsvBtn" class="btn btn-sm" type="button">Xuất CSV</button>
+            <button id="exportJsonBtn" class="btn btn-sm" type="button">Sao lưu JSON</button>
+            <button id="importJsonBtn" class="btn btn-sm" type="button">Khôi phục JSON</button>
+            <input id="importFileInput" class="hidden-input" type="file" accept=".json,application/json" />
+            <button id="clearHistoryBtn" class="btn btn-sm btn-danger" type="button">Xóa lịch sử</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thời gian bắt đầu</th>
+                <th>Kết thúc</th>
+                <th>Khoảng sạc</th>
+                <th>Thời lượng</th>
+                <th>Tốc độ TB</th>
+                <th>Lý do dừng</th>
+                <th>Nguồn</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+              <tr>
+                <td colspan="7" class="empty-state">Chưa có phiên sạc nào hoàn thành.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Cài đặt & Quản lý dữ liệu</div>
+            <div class="card-sub">Mọi thay đổi đều được lưu tự động trên trình duyệt thiết bị của bạn</div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Âm thanh thông báo</div>
+            <div class="setting-desc">Phát âm báo ngắn (Web Audio) khi cắm sạc, rút sạc, đạt mức mục tiêu hoặc đầy 100%.</div>
+          </div>
+          <label class="switch">
+            <input id="optSound" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Mức pin nhắc mục tiêu (<span id="optTargetVal">80</span>%)</div>
+            <div class="setting-desc">Hiển thị vạch mục tiêu trên thanh tiến độ và báo âm thanh khi sạc tới mức này.</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <input id="optTargetRange" type="range" min="50" max="100" step="5" value="80" style="width:130px;accent-color:var(--accent);" />
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Giữ sáng màn hình (Wake Lock)</div>
+            <div class="setting-desc">Tùy chọn giữ màn hình sáng khi đang mở trang. Dù bạn tắt màn hình, đóng tab hay tắt nguồn, dữ liệu vẫn không mất vì đã lưu theo mốc thời gian thực (epoch ms).</div>
+          </div>
+          <label class="switch">
+            <input id="optWakeLock" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Dừng phiên sạc hiện tại thủ công</div>
+            <div class="setting-desc">Lưu phiên đang chạy vào lịch sử ngay lập tức (nếu muốn chốt phiên trước khi khởi động lại thiết bị).</div>
+          </div>
+          <button id="manualStopBtn" class="btn btn-sm btn-warn" type="button">Chốt phiên ngay</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Lưu trữ & Đồng bộ offline</div>
+            <div class="setting-desc">Trang web này chạy 100% cục bộ không cần internet, không gửi dữ liệu pin ra ngoài.</div>
+          </div>
+          <button id="resetAllBtn" class="btn btn-sm btn-danger" type="button">Đặt lại toàn bộ</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title" style="margin-bottom:8px;">Cơ chế chống mất dữ liệu khi thoát màn hình / đóng tab / tắt nguồn</div>
+        <div style="font-size:0.84rem;color:var(--text-muted);line-height:1.65;">
+          Ứng dụng sử dụng <strong>mốc thời gian đồng hồ thực (<code>Date.now()</code>)</strong> thay vì bộ đếm tăng dần từng giây, kết hợp lưu tự động vào <code>localStorage</code> ở mọi sự kiện: <code>chargingchange</code>, <code>levelchange</code>, <code>visibilitychange</code>, <code>pagehide</code>, <code>beforeunload</code> và nhịp lưu an toàn mỗi 2 giây khi đang sạc.<br/>
+          Khi bạn mở lại trang sau khi tắt màn hình hoặc khởi động lại thiết bị:<br/>
+          • Nếu máy <strong>vẫn đang sạc (&lt; 100%)</strong>: tự động nối tiếp đồng hồ chính xác từ thời điểm cắm sạc ban đầu.<br/>
+          • Nếu máy <strong>đã đạt 100%</strong>: tự động chốt và dừng đồng hồ tại mốc đầy 100%.<br/>
+          • Nếu máy <strong>đã rút sạc</strong>: tự động dừng đồng hồ và lưu khoảng sạc <code>từ X% đến Y%</code> vào lịch sử.
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      Giám Sát Pin Pro • Chạy cục bộ 100% trên thiết bị • Tự động lưu không mất dữ liệu<br/>
+      Lưu ý: Chrome / Edge / Opera trên Android & Desktop hỗ trợ đọc pin thật qua Battery Status API. Safari iOS & Firefox có thể giới hạn API này — bạn vẫn dùng được đầy đủ Chế độ thử nghiệm.
+    </footer>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div id="modalTitle" class="modal-title">Xác nhận</div>
+      <div id="modalBody" class="modal-body">Bạn có chắc chắn?</div>
+      <div class="modal-actions">
+        <button id="modalCancel" class="btn" type="button">Hủy</button>
+        <button id="modalConfirm" class="btn btn-danger" type="button">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
