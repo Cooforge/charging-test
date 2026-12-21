@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#F6F8FA" />
+    <meta name="theme-color" content="#0F172A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Giám sát Pin" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F172A'/%3E%3Crect x='12' y='21' width='36' height='22' rx='4' fill='none' stroke='%23FFF' stroke-width='3'/%3E%3Crect x='51' y='27' width='3.5' height='10' rx='1.5' fill='%23FFF'/%3E%3Crect x='16' y='25' width='28' height='14' rx='2' fill='%2310B981'/%3E%3C/svg%3E" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <title>Giám sát Pin — Theo dõi sạc thực tế</title>
     <meta
       name="description"
       content="Giám sát phần trăm pin thực tế trên thiết bị, tự động tính thời gian sạc, tự dừng khi đầy 100% hoặc rút sạc, lưu dữ liệu bền vững qua tắt màn hình, đóng tab và tắt nguồn."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -123,22 +123,25 @@
               <div class="meta-line" id="timer-sub">Đầy 100% hoặc rút sạc sẽ tự dừng</div>
             </div>
 
-            <div class="metric-primary remain-block">
-              <div class="metric-label">Thời gian sạc pin còn lại (ước tính)</div>
-              <div class="timer-display mono" id="remain-time">--</div>
-              <div class="meta-line" id="remain-sub">Cắm sạc để xem thời gian còn lại</div>
-              <div class="meta-line" id="remain-gain"></div>
+            <div class="metric-primary">
+              <div class="metric-label">Thời gian sạc pin còn lại</div>
+              <div class="timer-display mono" id="remaining-timer">--:--:--</div>
+              <div class="meta-line" id="remaining-sub">Đang chờ cảm biến thiết bị</div>
             </div>
           </div>
 
-          <div class="reset-row">
-            <button type="button" id="btn-reset-ask" class="btn btn-secondary">Đặt lại phiên</button>
-          </div>
-          <div id="reset-confirm-bar" class="confirm-bar reset-confirm hidden" role="region" aria-label="Xác nhận đặt lại phiên">
-            <span>Đặt lại phiên này? Đồng hồ, % bắt đầu và tốc độ sạc sẽ đo lại từ bây giờ. Lịch sử đã lưu được giữ nguyên.</span>
-            <div class="confirm-actions">
-              <button type="button" id="btn-reset-cancel" class="btn btn-secondary">Hủy</button>
-              <button type="button" id="btn-reset-confirm" class="btn btn-danger">Đặt lại</button>
+          <div class="session-actions">
+            <button type="button" id="btn-reset-session" class="btn btn-secondary">
+              Đặt lại phiên
+            </button>
+            <div id="reset-confirm-inline" class="reset-confirm hidden" role="region" aria-label="Xác nhận đặt lại phiên">
+              <span class="reset-confirm-text" id="reset-confirm-text">
+                Đặt lại phiên đo hiện tại về 00:00:00? Lịch sử đã lưu vẫn giữ nguyên.
+              </span>
+              <div class="confirm-actions">
+                <button type="button" id="btn-reset-cancel" class="btn btn-secondary">Hủy</button>
+                <button type="button" id="btn-reset-confirm" class="btn btn-primary">Xác nhận đặt lại</button>
+              </div>
             </div>
           </div>
         </article>
@@ -166,8 +169,12 @@
               <dd class="mono" id="detail-rate">Đang tính...</dd>
             </div>
             <div class="telemetry-row">
-              <dt id="detail-estimate-label">Ước tính từ thiết bị</dt>
+              <dt id="detail-estimate-label">Thời gian sạc pin còn lại</dt>
               <dd class="mono" id="detail-estimate">Thiết bị chưa báo</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt>Phần trăm còn thiếu</dt>
+              <dd class="mono" id="detail-remaining-pct">--%</dd>
             </div>
             <div class="telemetry-row">
               <dt>Lưu gần nhất trên máy</dt>

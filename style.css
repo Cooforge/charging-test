@@ -267,9 +267,40 @@ body {
 
 .range-timer-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
   padding-top: 20px;
+}
+
+.session-actions {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.reset-confirm {
+  flex: 1;
+  min-width: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.reset-confirm-text {
+  line-height: 1.45;
 }
 
 .metric-label {
@@ -290,27 +321,11 @@ body {
 }
 
 .timer-display {
-  font-size: clamp(28px, 3vw, 34px);
+  font-size: clamp(24px, 2.3vw, 30px);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--text);
-}
-
-.remain-block {
-  grid-column: 1 / -1;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.reset-row {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
-}
-
-.reset-confirm {
-  margin: 12px 0 0;
 }
 
 /* Telemetry sidebar */
@@ -414,6 +429,12 @@ body {
 .btn:focus-visible {
   outline: 2px solid var(--cobalt);
   outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .btn-primary {
@@ -597,6 +618,13 @@ body {
 
   .battery-gauge {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .range-timer-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }
 
