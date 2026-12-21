@@ -1,228 +1,249 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Giám Sát Pin Thực Tế — Tự Động Tính Giờ Sạc</title>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <div class="app">
-    <!-- Header -->
-    <header class="header">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="7" width="16" height="10" rx="2" ry="2"></rect>
-            <line x1="22" y1="11" x2="22" y2="13"></line>
-            <path d="M11 9l-2 3h3l-2 3"></path>
-          </svg>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F6F8FA" />
+    <title>Giám sát Pin — Theo dõi sạc thực tế</title>
+    <meta
+      name="description"
+      content="Giám sát phần trăm pin thực tế trên thiết bị, tự động tính thời gian sạc, tự dừng khi đầy 100% hoặc rút sạc, lưu dữ liệu bền vững qua tắt màn hình, đóng tab và tắt nguồn."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand">Giám sát Pin</a>
+        <nav class="nav" aria-label="Điều hướng chính">
+          <a href="#monitor" class="nav-link">Giám sát</a>
+          <a href="#chart-section" class="nav-link">Đường sạc</a>
+          <a href="#history-section" class="nav-link">Lịch sử sạc</a>
+        </nav>
+        <div class="topbar-action">
+          <button type="button" id="btn-export-csv-top" class="btn btn-primary">Xuất CSV</button>
         </div>
-        <div>
-          <h1>Giám Sát Pin Thực Tế</h1>
-          <p id="deviceSourceLabel">Đang kết nối cảm biến pin thiết bị...</p>
-        </div>
-      </div>
-      <div class="header-actions">
-        <button class="btn btn-icon" id="soundToggleBtn" type="button" title="Bật/tắt âm báo khi đầy 100% hoặc rút sạc" aria-label="Âm báo">
-          <span id="soundIcon">🔔</span>
-          <span id="soundText">Âm báo: Bật</span>
-        </button>
-        <button class="btn btn-primary" id="mainPipBtn" type="button">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-            <rect x="11" y="10" width="9" height="8" rx="1.5" fill="currentColor"></rect>
-          </svg>
-          <span id="mainPipText">Mở cửa sổ nổi</span>
-        </button>
       </div>
     </header>
 
-    <!-- Status / Recovery Banner -->
-    <div id="recoveryBanner" class="banner info" role="status">
-      <div class="banner-text" id="recoveryBannerText"></div>
-      <button class="banner-close" id="closeRecoveryBanner" type="button" aria-label="Đóng">×</button>
-    </div>
+    <main id="top" class="container">
+      <section id="unsupported-banner" class="notice hidden" role="status" aria-live="polite">
+        <div class="notice-title">Trình duyệt này chưa hỗ trợ đọc pin phần cứng (Battery Status API)</div>
+        <p class="notice-text">
+          Để đọc chính xác 100% phần trăm pin thật trên thiết bị, hãy mở trang này bằng
+          <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Cốc Cốc</strong>,
+          <strong>Opera</strong> hoặc <strong>Samsung Internet</strong> (Android / Windows / macOS / Linux).
+          Safari trên iPhone/iPad và Firefox hiện chưa mở API đọc pin cho trang web.
+          Mọi lịch sử đã lưu trên máy vẫn được giữ nguyên.
+        </p>
+      </section>
 
-    <div id="compatBanner" class="banner warn" role="alert">
-      <div class="banner-text" id="compatBannerText"></div>
-      <button class="banner-close" id="closeCompatBanner" type="button" aria-label="Đóng">×</button>
-    </div>
-
-    <!-- Main Hero Card -->
-    <section class="card hero-grid" aria-label="Trạng thái pin hiện tại">
-      <div class="gauge-wrap" id="gaugeWrap">
-        <svg class="gauge-svg" viewBox="0 0 220 220">
-          <circle class="gauge-track" cx="110" cy="110" r="94"></circle>
-          <circle class="gauge-progress" id="gaugeProgress" cx="110" cy="110" r="94" stroke-dasharray="590.62" stroke-dashoffset="590.62"></circle>
-        </svg>
-        <div class="gauge-center">
-          <svg class="gauge-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"></path>
-          </svg>
-          <div class="gauge-pct"><span id="batteryPctValue" style="font-size:inherit;font-weight:inherit;color:inherit;margin:0;">--</span><span>%</span></div>
-          <div class="gauge-sub" id="gaugeSubText">Đang đọc...</div>
-        </div>
-      </div>
-
-      <div class="hero-info">
-        <div class="status-row">
-          <span class="pill idle" id="statusPill">
-            <span class="pill-dot"></span>
-            <span id="statusPillText">Chờ dữ liệu pin</span>
-          </span>
-          <span class="pill sim" id="simBadge" style="display:none;">Chế độ mô phỏng</span>
-        </div>
-
-        <div class="timer-block">
-          <div class="timer-label" id="timerLabel">Thời gian sạc phiên hiện tại</div>
-          <div class="timer-value" id="timerValue">00:00:00</div>
-          <div class="timer-sub" id="timerSub">Cắm sạc để tự động bắt đầu đếm giờ. Tự dừng khi đầy 100% hoặc rút sạc.</div>
-        </div>
-
-        <!-- Required: Sạc từ -% đến -% -->
-        <div class="range-box" aria-live="polite">
-          <div>
-            <div class="range-title">Phạm vi sạc</div>
-            <div class="range-text">
-              Sạc từ <span class="range-num" id="rangeStart">--%</span> đến <span class="range-num" id="rangeEnd">--%</span>
+      <section id="monitor" class="hero-grid" aria-label="Bảng giám sát pin trực tiếp">
+        <article class="panel panel-main">
+          <div class="panel-head">
+            <div>
+              <h1 class="section-title">Trạng thái pin thiết bị</h1>
+              <p class="meta-line" id="device-meta">Đang đọc cảm biến pin từ trình duyệt...</p>
+            </div>
+            <div class="state-readout" id="state-readout" aria-live="polite">
+              <span id="state-glyph" aria-hidden="true">○</span>
+              <span id="state-text">Đang kết nối</span>
             </div>
           </div>
-          <div class="range-delta" id="rangeDelta">+0%</div>
-        </div>
 
-        <div class="hero-actions">
-          <button class="btn" id="pipVideoQuickBtn" type="button">Cửa sổ nổi PiP (Video)</button>
-          <button class="btn" id="resetCurrentBtn" type="button">Đặt lại phiên</button>
-        </div>
-      </div>
-    </section>
+          <div class="battery-hero">
+            <div class="battery-percent-block">
+              <div class="battery-percent" id="battery-level">--<span class="unit">%</span></div>
+              <p class="battery-caption" id="battery-caption">Chưa có phiên sạc đang chạy</p>
+            </div>
 
-    <!-- Live Metrics -->
-    <section class="stats-grid" aria-label="Thông số chi tiết">
-      <div class="stat-card">
-        <div class="stat-label">Bắt đầu sạc lúc</div>
-        <div class="stat-value" id="statStartTime">--:--:--</div>
-        <div class="stat-foot" id="statStartDate">Chưa có phiên</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Tốc độ sạc trung bình</div>
-        <div class="stat-value" id="statSpeed">--</div>
-        <div class="stat-foot" id="statSpeedFoot">Cần tối thiểu +1%</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Ước tính từ thiết bị</div>
-        <div class="stat-value" id="statEta">--</div>
-        <div class="stat-foot" id="statEtaFoot">Battery Status API</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Lần lưu dữ liệu gần nhất</div>
-        <div class="stat-value" id="statSavedAt">--:--:--</div>
-        <div class="stat-foot" id="statSessionCount">0 phiên đã lưu</div>
-      </div>
-    </section>
-
-    <!-- Floating Window Control Card -->
-    <section class="card" aria-label="Cửa sổ nổi thoát khỏi trình duyệt">
-      <div class="section-head" style="margin-bottom:10px;">
-        <div>
-          <h2>Cửa sổ nổi thật ngoài trình duyệt (Always-on-Top)</h2>
-          <p>Nổi đè lên các ứng dụng khác để theo dõi pin liên tục ngay cả khi thu nhỏ trình duyệt.</p>
-        </div>
-        <span class="pill idle" id="pipStatePill">Đang tắt</span>
-      </div>
-      <div class="pip-grid">
-        <div class="pip-option">
-          <div>
-            <h3>Cửa sổ nổi tương tác (Document PiP) <span id="docPipSupportTag" class="tag-na">Đang kiểm tra</span></h3>
-            <p>Hiển thị trực tiếp giao diện HTML nổi lên trên mọi cửa sổ ứng dụng (hỗ trợ Chrome/Edge trên máy tính).</p>
+            <div class="battery-gauge-wrap" aria-label="Thước đo mức pin">
+              <svg
+                id="battery-gauge"
+                class="battery-gauge"
+                viewBox="0 0 360 112"
+                role="img"
+                aria-label="Mức pin hiện tại"
+              >
+                <defs>
+                  <linearGradient id="chargeFill" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#10B981" />
+                    <stop offset="100%" stop-color="#059669" />
+                  </linearGradient>
+                </defs>
+                <!-- Graduated scale -->
+                <g class="gauge-ticks" font-family="JetBrains Mono, monospace" font-size="11" fill="#64748B">
+                  <line x1="16" y1="16" x2="16" y2="24" stroke="#CBD5E1" stroke-width="1" />
+                  <text x="16" y="12" text-anchor="start">0%</text>
+                  <line x1="94" y1="16" x2="94" y2="24" stroke="#CBD5E1" stroke-width="1" />
+                  <text x="94" y="12" text-anchor="middle">25%</text>
+                  <line x1="172" y1="16" x2="172" y2="24" stroke="#CBD5E1" stroke-width="1" />
+                  <text x="172" y="12" text-anchor="middle">50%</text>
+                  <line x1="250" y1="16" x2="250" y2="24" stroke="#CBD5E1" stroke-width="1" />
+                  <text x="250" y="12" text-anchor="middle">75%</text>
+                  <line x1="328" y1="16" x2="328" y2="24" stroke="#CBD5E1" stroke-width="1" />
+                  <text x="328" y="12" text-anchor="end">100%</text>
+                </g>
+                <!-- Outer cell body -->
+                <rect x="12" y="28" width="320" height="62" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+                <!-- Terminal cap -->
+                <rect x="336" y="45" width="12" height="28" rx="4" fill="#CBD5E1" />
+                <!-- Active fill bar -->
+                <rect id="gauge-fill-rect" x="18" y="34" width="0" height="50" rx="6" fill="#334155" />
+                <!-- Range highlight markers (from% -> to%) -->
+                <line id="gauge-start-backing" x1="18" y1="30" x2="18" y2="88" stroke="#0F172A" stroke-width="4" stroke-opacity="0.3" opacity="0" />
+                <line id="gauge-start-marker" x1="18" y1="30" x2="18" y2="88" stroke="#FFFFFF" stroke-width="2" opacity="0" />
+                <polygon id="gauge-start-arrow" points="14,28 22,28 18,34" fill="#0F172A" opacity="0" />
+                <text id="gauge-start-label" x="18" y="106" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#0F172A" text-anchor="middle" opacity="0"></text>
+                <!-- 100% full marker -->
+                <line x1="326" y1="34" x2="326" y2="84" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3 3" />
+              </svg>
+            </div>
           </div>
-          <button class="btn btn-primary btn-sm" id="docPipBtn" type="button">Bật cửa sổ nổi Document PiP</button>
-        </div>
-        <div class="pip-option">
-          <div>
-            <h3>Cửa sổ nổi đa nền tảng (Video PiP) <span id="videoPipSupportTag" class="tag-na">Đang kiểm tra</span></h3>
-            <p>Phát luồng HUD trực tiếp qua Picture-in-Picture của hệ điều hành (tốt nhất cho điện thoại Android/Chrome/Safari).</p>
+
+          <div class="range-timer-grid">
+            <div class="metric-primary">
+              <div class="metric-label">Dải sạc phiên hiện tại / gần nhất</div>
+              <div class="range-display" id="charge-range">
+                Sạc từ <span class="mono strong" id="range-from">--%</span> đến
+                <span class="mono strong" id="range-to">--%</span>
+              </div>
+              <div class="meta-line" id="range-sub">Tự động bắt đầu khi cắm sạc</div>
+            </div>
+
+            <div class="metric-primary">
+              <div class="metric-label">Thời gian sạc</div>
+              <div class="timer-display mono" id="charge-timer">00:00:00</div>
+              <div class="meta-line" id="timer-sub">Đầy 100% hoặc rút sạc sẽ tự dừng</div>
+            </div>
           </div>
-          <button class="btn btn-sm" id="videoPipBtn" type="button">Bật cửa sổ nổi Video PiP</button>
+        </article>
+
+        <aside class="panel panel-telemetry" aria-label="Thông số phiên sạc chi tiết">
+          <div class="panel-head compact">
+            <h2 class="section-subtitle">Chi tiết phiên đo</h2>
+          </div>
+
+          <dl class="telemetry-list">
+            <div class="telemetry-row">
+              <dt>Bắt đầu sạc</dt>
+              <dd class="mono" id="detail-start">--:--:--</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt id="detail-end-label">Kết thúc / Cập nhật</dt>
+              <dd class="mono" id="detail-end">--:--:--</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt>Phần trăm tăng</dt>
+              <dd class="mono" id="detail-delta">--%</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt>Tốc độ sạc thực đo</dt>
+              <dd class="mono" id="detail-rate">Đang tính...</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt id="detail-estimate-label">Ước tính từ thiết bị</dt>
+              <dd class="mono" id="detail-estimate">Thiết bị chưa báo</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt>Lưu gần nhất trên máy</dt>
+              <dd class="mono" id="detail-saved">--:--:--</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt>Tổng số phiên đã lưu</dt>
+              <dd class="mono" id="detail-count">0</dd>
+            </div>
+          </dl>
+
+          <p class="persistence-note">
+            Thời gian sạc được tính theo mốc thời gian hệ thống (Unix timestamp) và lưu trực tiếp
+            vào bộ nhớ cục bộ của thiết bị. Thoát màn hình, đóng tab hoặc tắt nguồn rồi mở lại dữ
+            liệu vẫn được khôi phục nguyên vẹn.
+          </p>
+        </aside>
+      </section>
+
+      <section id="chart-section" class="panel" aria-label="Biểu đồ tiến trình sạc">
+        <div class="panel-head">
+          <div>
+            <h2 class="section-subtitle">Đường cong sạc</h2>
+            <p class="meta-line" id="chart-subtitle">Ghi nhận tự động mỗi khi phần trăm pin thay đổi</p>
+          </div>
+          <div class="meta-line mono" id="chart-meta">0 điểm đo</div>
         </div>
-      </div>
-    </section>
-
-    <!-- Charging History -->
-    <section class="card" aria-label="Lịch sử sạc pin">
-      <div class="section-head">
-        <div>
-          <h2>Lịch sử sạc pin</h2>
-          <p>Tự động lưu trữ vĩnh viễn trên thiết bị qua <code>localStorage</code>.</p>
+        <div class="chart-wrap" id="chart-wrap">
+          <div class="chart-empty" id="chart-empty">
+            Cắm sạc thiết bị để bắt đầu ghi nhận đường cong phần trăm pin theo thời gian thực.
+          </div>
+          <svg
+            id="charge-chart"
+            class="charge-chart hidden"
+            viewBox="0 0 880 240"
+            role="img"
+            aria-label="Biểu đồ phần trăm pin theo thời gian sạc"
+          ></svg>
+          <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-sm" id="exportCsvBtn" type="button">Xuất CSV</button>
-          <button class="btn btn-danger btn-sm" id="clearHistoryBtn" type="button">Xóa lịch sử</button>
+      </section>
+
+      <section id="history-section" class="panel" aria-label="Lịch sử các lần sạc">
+        <div class="panel-head history-head">
+          <div>
+            <h2 class="section-subtitle">Lịch sử sạc</h2>
+            <p class="meta-line" id="history-subtitle">Lưu tối đa 100 phiên gần nhất trực tiếp trên thiết bị</p>
+          </div>
+          <div class="history-actions">
+            <button type="button" id="btn-export-json" class="btn btn-secondary">Xuất JSON</button>
+            <button type="button" id="btn-export-csv" class="btn btn-secondary">Xuất CSV</button>
+            <button type="button" id="btn-clear-ask" class="btn btn-danger-ghost">Xóa lịch sử</button>
+          </div>
         </div>
-      </div>
-      <div class="table-wrap" id="historyContainer"></div>
-    </section>
 
-    <!-- Persistence Honesty Note -->
-    <div class="persist-note">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-      </svg>
-      <div>
-        <strong>Lưu dữ liệu bền vững khi thoát màn hình, đóng tab hoặc tắt nguồn:</strong> Mọi mốc thời gian bắt đầu sạc, mức pin từ <code>-%</code> đến <code>-%</code> và lịch sử sạc đều được ghi ngay vào bộ nhớ thiết bị (<code>localStorage</code>). Khi bạn mở lại trang web, ứng dụng sẽ tự động khôi phục phiên đang sạc (tính đúng tổng thời gian đã trôi qua) hoặc tự động chốt phiên nếu pin đã đầy 100% / đã rút sạc trong lúc đóng tab. <em>Lưu ý kỹ thuật:</em> do giới hạn bảo mật của trình duyệt, trang web không thể chạy ngầm khi đã tắt nguồn hẳn; việc mở lại file trên Chrome/Edge sẽ đồng bộ lại ngay lập tức.
-      </div>
-    </div>
-
-    <!-- Built-in Test / Simulation Drawer -->
-    <section class="sim-drawer" aria-label="Kiểm thử và mô phỏng">
-      <div class="sim-head" id="simDrawerToggle" role="button" tabindex="0" aria-expanded="false">
-        <h3>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-          </svg>
-          Công cụ kiểm thử (Dành cho trình duyệt không hỗ trợ cảm biến pin)
-        </h3>
-        <span style="font-size:0.78rem;color:#a5b4fc;" id="simToggleChevron">Mở rộng ▾</span>
-      </div>
-      <div class="sim-body" id="simBody">
-        <div class="sim-controls">
-          <label class="switch">
-            <input type="checkbox" id="simEnabledCheckbox">
-            Bật chế độ mô phỏng pin
-          </label>
-          <button class="btn btn-sm btn-primary" id="simPlugBtn" type="button" disabled>Cắm sạc</button>
-          <button class="btn btn-sm" id="simAutoStepBtn" type="button" disabled>Tự tăng pin nhanh</button>
-          <button class="btn btn-sm" id="simFullBtn" type="button" disabled>Đặt đầy 100%</button>
+        <div id="clear-confirm-bar" class="confirm-bar hidden" role="region" aria-label="Xác nhận xóa lịch sử">
+          <span class="confirm-text">Xóa toàn bộ lịch sử đã lưu trên thiết bị này? Phiên đang sạc (nếu có) vẫn tiếp tục chạy.</span>
+          <div class="confirm-actions">
+            <button type="button" id="btn-clear-cancel" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-clear-confirm" class="btn btn-danger">Xóa toàn bộ</button>
+          </div>
         </div>
-        <div class="slider-wrap">
-          <span style="font-size:0.8rem;color:var(--text-muted);white-space:nowrap;">Mức pin giả lập:</span>
-          <input type="range" id="simLevelSlider" min="0" max="100" value="42" disabled>
-          <strong id="simSliderVal" style="width:42px;text-align:right;font-variant-numeric:tabular-nums;">42%</strong>
+
+        <div class="table-wrap">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Trạng thái</th>
+                <th>Dải pin</th>
+                <th>Bắt đầu</th>
+                <th>Kết thúc</th>
+                <th>Thời gian sạc</th>
+                <th>Tốc độ TB</th>
+                <th>Ghi chú</th>
+                <th class="col-action">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="history-body">
+              <tr>
+                <td colspan="8" class="empty-cell">Chưa có phiên sạc nào được ghi nhận.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <span>Giám sát Pin · Dữ liệu lưu cục bộ trên thiết bị, không gửi ra máy chủ</span>
+        <span class="mono" id="footer-sync">Cập nhật tự động</span>
       </div>
-    </section>
-  </div>
+    </footer>
 
-  <!-- In-page Confirmation Modal -->
-  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-    <div class="modal">
-      <h3 id="confirmTitle">Xác nhận xóa lịch sử?</h3>
-      <p id="confirmDesc">Toàn bộ lịch sử các phiên sạc đã lưu trên thiết bị sẽ bị xóa vĩnh viễn.</p>
-      <div class="modal-actions">
-        <button class="btn btn-sm" id="confirmCancelBtn" type="button">Hủy</button>
-        <button class="btn btn-danger btn-sm" id="confirmOkBtn" type="button">Xóa</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Toast -->
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-  <!-- Hidden Canvas & Video for OS-level Video Picture-in-Picture -->
-  <canvas id="pipCanvas" width="480" height="270"></canvas>
-  <video id="pipVideo" muted playsinline autoplay></video>
-
-  <script src="script.js"></script>
-</body>
+    <script src="script.js"></script>
+  </body>
 </html>
