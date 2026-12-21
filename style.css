@@ -297,6 +297,22 @@ body {
   color: var(--text);
 }
 
+.remain-block {
+  grid-column: 1 / -1;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.reset-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.reset-confirm {
+  margin: 12px 0 0;
+}
+
 /* Telemetry sidebar */
 .telemetry-list {
   margin: 0;

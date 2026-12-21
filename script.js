@@ -19,6 +19,9 @@
   var timerInterval = null;
   var heartbeatInterval = null;
   var activeChartPoints = [];
+  var rateMarks = [];
+  var lastPct = null;
+  var lastObservedAt = 0;
 
   var els = {
     unsupportedBanner: document.getElementById('unsupported-banner'),
@@ -63,6 +66,13 @@
     btnClearCancel: document.getElementById('btn-clear-cancel'),
     btnClearConfirm: document.getElementById('btn-clear-confirm'),
     footerSync: document.getElementById('footer-sync'),
+    remainTime: document.getElementById('remain-time'),
+    remainSub: document.getElementById('remain-sub'),
+    remainGain: document.getElementById('remain-gain'),
+    btnResetAsk: document.getElementById('btn-reset-ask'),
+    resetBar: document.getElementById('reset-confirm-bar'),
+    btnResetCancel: document.getElementById('btn-reset-cancel'),
+    btnResetConfirm: document.getElementById('btn-reset-confirm'),
   };
 
   function createEmptyStore() {
@@ -606,7 +616,82 @@
     return String(str).replace(/[^a-zA-Z0-9_-]/g, '');
   }
 
+  // Chỉ đo khi theo dõi liên tục; mốc đầu tiên là lần % thực sự đổi
+  function trackRate(sample, now) {
+    var pct = clampPercent(sample.level);
+    if (!sample.charging || now - lastObservedAt > 150000 || (lastPct !== null && pct < lastPct)) {
+      rateMarks = [];
+      lastPct = null;
+    }
+    if (sample.charging) {
+      if (lastPct !== null && pct > lastPct) {
+        rateMarks = rateMarks.concat([{ t: now, level: pct }]).slice(-8);
+      }
+      lastPct = pct;
+    }
+    lastObservedAt = now;
+  }
+
+  function renderRemaining() {
+    var time = '--';
+    var sub = 'Cắm sạc để xem thời gian còn lại';
+    var gain = '';
+    if (!batterySupported) {
+      sub = 'Trình duyệt này không cho trang web đọc pin';
+    } else if (latestSample && latestSample.charging) {
+      var now = Date.now();
+      var pct = clampPercent(latestSample.level);
+      if (pct >= 100) {
+        time = 'Đã đầy';
+        sub = 'Pin đã đạt 100%';
+      } else {
+        var os = latestSample.chargingTime;
+        var osOk = isFinite(os) && os > 0;
+        var measured = null;
+        var speed = '';
+        if (rateMarks.length > 1) {
+          var a = rateMarks[0];
+          var b = rateMarks[rateMarks.length - 1];
+          var perPct = (b.t - a.t) / (b.level - a.level);
+          if (perPct > 0) {
+            measured = Math.max(1, ((100 - b.level) * perPct - Math.min(now - b.t, perPct)) / 1000);
+            speed = ' · máy bạn đang sạc +' + (60000 / perPct).toFixed(2) + '%/phút';
+          }
+        }
+        var left = osOk ? os : measured;
+        gain = 'Còn +' + (100 - pct) + '% nữa là đầy' + speed;
+        if (left === null) {
+          time = 'Đang đo...';
+          sub = 'Giữ trang mở đến khi pin tăng thêm 2 lần';
+        } else {
+          time = formatEstimate(left);
+          sub = 'Đầy lúc khoảng ' + formatClockOnly(now + left * 1000) +
+            (osOk ? ' · theo hệ điều hành' : ' · đo trên máy bạn');
+          if (osOk && measured !== null) sub += ' (tự đo: ' + formatEstimate(measured) + ')';
+        }
+      }
+    }
+    els.remainTime.textContent = time;
+    els.remainSub.textContent = sub;
+    els.remainGain.textContent = gain;
+  }
+
+  function resetSession() {
+    rateMarks = [];
+    lastPct = null;
+    saveStore(Object.assign({}, store, {
+      activeSession: null,
+      lastCompletedSession: null,
+      lastSavedAt: Date.now(),
+    }));
+    els.resetBar.classList.add('hidden');
+    // Nếu đang sạc dưới 100%, phiên mới bắt đầu ngay từ mức pin hiện tại
+    if (batteryRef) applySample(batteryRef, false);
+    else renderAll();
+  }
+
   function renderTimerOnly() {
+    renderRemaining();
     var now = Date.now();
     var displaySession = getDisplaySession();
     if (!displaySession) {
@@ -736,6 +821,7 @@
       ? 'Đã lưu lúc ' + formatClockOnly(store.lastSavedAt)
       : 'Chưa có dữ liệu lưu';
 
+    renderRemaining();
     renderChart(displaySession);
     renderHistory();
   }
@@ -748,6 +834,7 @@
       dischargingTime: battery.dischargingTime,
     };
     var now = Date.now();
+    trackRate(latestSample, now);
     var result = reconcile(store, latestSample, now, isResume);
     if (result.changed) {
       saveStore(result.store);
@@ -870,6 +957,14 @@
   }
 
   function setupEvents() {
+    els.btnResetAsk.addEventListener('click', function () {
+      els.resetBar.classList.remove('hidden');
+    });
+    els.btnResetCancel.addEventListener('click', function () {
+      els.resetBar.classList.add('hidden');
+    });
+    els.btnResetConfirm.addEventListener('click', resetSession);
+
     els.btnExportCsvTop.addEventListener('click', exportCsv);
     els.btnExportCsv.addEventListener('click', exportCsv);
     els.btnExportJson.addEventListener('click', exportJson);
