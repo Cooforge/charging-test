@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Giám sát Pin — Theo dõi sạc thực tế",
   "short_name": "Giám sát Pin",
-  "description": "Theo dõi phần trăm pin thực tế, thời gian đã sạc và thời gian sạc pin còn lại, hoạt động ngoại tuyến.",
+  "description": "Theo dõi phần trăm pin thực tế, thời gian đã sạc và thời gian dự kiến còn lại, hoạt động ngoại tuyến.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

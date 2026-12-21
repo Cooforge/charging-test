@@ -124,7 +124,7 @@
             </div>
 
             <div class="metric-primary">
-              <div class="metric-label">Thời gian sạc pin còn lại</div>
+              <div class="metric-label">Thời gian dự kiến còn lại</div>
               <div class="timer-display mono" id="remaining-timer">--:--:--</div>
               <div class="meta-line" id="remaining-sub">Đang chờ cảm biến thiết bị</div>
             </div>
@@ -169,8 +169,16 @@
               <dd class="mono" id="detail-rate">Đang tính...</dd>
             </div>
             <div class="telemetry-row">
-              <dt id="detail-estimate-label">Thời gian sạc pin còn lại</dt>
-              <dd class="mono" id="detail-estimate">Thiết bị chưa báo</dd>
+              <dt id="detail-estimate-label">Thời gian dự kiến còn lại</dt>
+              <dd class="mono" id="detail-estimate">Chưa có dữ liệu</dd>
+            </div>
+            <div class="telemetry-row">
+              <dt>Nhịp sạc mỗi 1%</dt>
+              <dd class="mono" id="detail-step-pace">--</dd>
+            </div>
+            <div class="telemetry-row" id="detail-hw-row">
+              <dt>Cảm biến phần cứng báo</dt>
+              <dd class="mono" id="detail-hw-estimate">Thiết bị chưa báo</dd>
             </div>
             <div class="telemetry-row">
               <dt>Phần trăm còn thiếu</dt>
