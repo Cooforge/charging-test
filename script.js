@@ -38,8 +38,6 @@
     rangeSub: document.getElementById('range-sub'),
     chargeTimer: document.getElementById('charge-timer'),
     timerSub: document.getElementById('timer-sub'),
-    remainingTimer: document.getElementById('remaining-timer'),
-    remainingSub: document.getElementById('remaining-sub'),
     btnResetSession: document.getElementById('btn-reset-session'),
     resetConfirmInline: document.getElementById('reset-confirm-inline'),
     resetConfirmText: document.getElementById('reset-confirm-text'),
@@ -50,12 +48,6 @@
     detailEnd: document.getElementById('detail-end'),
     detailDelta: document.getElementById('detail-delta'),
     detailRate: document.getElementById('detail-rate'),
-    detailEstimateLabel: document.getElementById('detail-estimate-label'),
-    detailEstimate: document.getElementById('detail-estimate'),
-    detailStepPace: document.getElementById('detail-step-pace'),
-    detailHwRow: document.getElementById('detail-hw-row'),
-    detailHwEstimate: document.getElementById('detail-hw-estimate'),
-    detailRemainingPct: document.getElementById('detail-remaining-pct'),
     detailSaved: document.getElementById('detail-saved'),
     detailCount: document.getElementById('detail-count'),
     chartSubtitle: document.getElementById('chart-subtitle'),
@@ -391,20 +383,6 @@
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
 
-  function formatEstimate(seconds) {
-    if (typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0) {
-      return 'Thiết bị chưa báo';
-    }
-    if (seconds === 0) return '0 phút';
-    if (seconds < 60) return 'Dưới 1 phút';
-    var totalMin = Math.round(seconds / 60);
-    var h = Math.floor(totalMin / 60);
-    var m = totalMin % 60;
-    if (h === 0) return m + ' phút';
-    if (m === 0) return h + ' giờ';
-    return h + ' giờ ' + m + ' phút';
-  }
-
   function getDisplaySession() {
     return store.activeSession || store.lastCompletedSession || null;
   }
@@ -442,149 +420,6 @@
     }
     if (used === 0 || totalHours <= 0 || totalDelta <= 0) return null;
     return totalDelta / totalHours;
-  }
-
-  var STEP_RECENCY_WEIGHTS = [1.0, 0.4, 0.15];
-  var MIN_VALID_SEC_PER_PCT = 5;
-
-  function extractUpwardStepRates(samples) {
-    if (!samples || samples.length < 2) return [];
-    var milestones = [samples[0]];
-    for (var i = 1; i < samples.length; i += 1) {
-      var pt = samples[i];
-      var last = milestones[milestones.length - 1];
-      if (pt.level > last.level && pt.t >= last.t) {
-        milestones.push(pt);
-      }
-    }
-    var steps = [];
-    for (var j = 2; j < milestones.length; j += 1) {
-      var prev = milestones[j - 1];
-      var curr = milestones[j];
-      var deltaPct = curr.level - prev.level;
-      var durationSec = (curr.t - prev.t) / 1000;
-      var secPerPct = durationSec / deltaPct;
-      // Bỏ bước ngắn bị ghi trễ (trang bị tạm dừng) vì thời gian không đúng
-      var unreliable = (prev.g || curr.g) && deltaPct < 3;
-      if (!unreliable && deltaPct > 0 && secPerPct >= MIN_VALID_SEC_PER_PCT) {
-        steps.push({
-          fromLevel: prev.level,
-          toLevel: curr.level,
-          deltaPct: deltaPct,
-          durationSec: durationSec,
-          secPerPct: secPerPct,
-          endT: curr.t,
-        });
-      }
-    }
-    return steps;
-  }
-
-  function formatStepPace(secPerPct) {
-    if (typeof secPerPct !== 'number' || !isFinite(secPerPct) || secPerPct <= 0) {
-      return '--';
-    }
-    var rounded = Math.round(secPerPct);
-    if (rounded < 60) return rounded + ' giây / %';
-    var m = Math.floor(rounded / 60);
-    var s = rounded % 60;
-    if (s === 0) return m + ' phút / %';
-    return m + 'p ' + s + 's / %';
-  }
-
-  function emptyRemaining(remainingPercent, source, seconds, nextTriggerLevel) {
-    return {
-      seconds: seconds,
-      remainingPercent: remainingPercent,
-      source: source,
-      ratePerHour: null,
-      secPerPercent: null,
-      lastStepSecPerPct: null,
-      lastStepRange: null,
-      nextTriggerLevel: nextTriggerLevel || null,
-      stepsMeasured: 0,
-      trend: 'none',
-      liveStretched: false,
-      estimatedFullAt: null,
-    };
-  }
-
-  function calculateRemainingChargeTime(sample, activeSession, _history, now) {
-    if (!sample) {
-      return emptyRemaining(0, 'calibrating', null, null);
-    }
-    var pct = clampPercent(sample.level);
-    var remainingPercent = Math.max(0, 100 - pct);
-
-    if (pct >= 100 && sample.charging) {
-      return emptyRemaining(0, 'full', 0, null);
-    }
-    if (!sample.charging) {
-      return emptyRemaining(remainingPercent, 'unplugged', null, null);
-    }
-    if (!activeSession) {
-      return emptyRemaining(remainingPercent, 'waiting_first_step', null, Math.min(100, pct + 1));
-    }
-
-    var steps = extractUpwardStepRates(activeSession.samples);
-    if (steps.length === 0) {
-      var nextLvl = Math.min(100, Math.max(activeSession.startLevel + 2, pct + 1));
-      return emptyRemaining(remainingPercent, 'waiting_first_step', null, nextLvl);
-    }
-
-    var recentCount = Math.min(steps.length, STEP_RECENCY_WEIGHTS.length);
-    var weightedSum = 0;
-    var weightTotal = 0;
-    for (var age = 0; age < recentCount; age += 1) {
-      var step = steps[steps.length - 1 - age];
-      var w = STEP_RECENCY_WEIGHTS[age];
-      weightedSum += step.secPerPct * w;
-      weightTotal += w;
-    }
-    var baseSecPerPct = weightedSum / weightTotal;
-    var lastStep = steps[steps.length - 1];
-    var currentStepElapsedSec = Math.max(0, (now - lastStep.endT) / 1000);
-    var liveStretched = currentStepElapsedSec > baseSecPerPct * 1.15;
-    var effectiveSecPerPct = liveStretched
-      ? Math.min(baseSecPerPct * 3, currentStepElapsedSec)
-      : baseSecPerPct;
-
-    var trend = 'steady';
-    if (liveStretched) {
-      trend = 'slower';
-    } else if (steps.length >= 2) {
-      var prevStep = steps[steps.length - 2];
-      if (lastStep.secPerPct >= prevStep.secPerPct * 1.12) {
-        trend = 'slower';
-      } else if (lastStep.secPerPct <= prevStep.secPerPct * 0.88) {
-        trend = 'faster';
-      }
-    }
-
-    // Đếm lùi từng giây trong lúc chờ lên % tiếp theo
-    var leftInStep = Math.max(effectiveSecPerPct * 0.1, effectiveSecPerPct - currentStepElapsedSec);
-    var seconds = Math.max(1, Math.round((remainingPercent - 1) * effectiveSecPerPct + leftInStep));
-    var ratePerHour = effectiveSecPerPct > 0 ? 3600 / effectiveSecPerPct : null;
-
-    return {
-      seconds: seconds,
-      remainingPercent: remainingPercent,
-      source: 'dynamic_step',
-      ratePerHour: ratePerHour,
-      secPerPercent: effectiveSecPerPct,
-      lastStepSecPerPct: lastStep.secPerPct,
-      lastStepRange: lastStep.fromLevel + '% → ' + lastStep.toLevel + '%',
-      nextTriggerLevel: null,
-      stepsMeasured: steps.length,
-      trend: trend,
-      liveStretched: liveStretched,
-      estimatedFullAt: now + seconds * 1000,
-    };
-  }
-
-  function formatRemainingCountdown(seconds) {
-    if (typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0) return '--:--:--';
-    return formatDuration(seconds * 1000);
   }
 
   function resetCurrentSession(currentStore, sample, now) {
@@ -827,78 +662,6 @@
         els.detailRate.textContent = rate === null ? 'Đang tính...' : rate.toFixed(1) + ' %/giờ';
       }
     }
-    if (latestSample && latestSample.charging && clampPercent(latestSample.level) < 100) {
-      renderRemainingUI(calculateRemainingChargeTime(latestSample, store.activeSession, store.history, now));
-    }
-  }
-
-  function renderRemainingUI(remEstimate) {
-    if (remEstimate.source === 'full') {
-      els.remainingTimer.textContent = '00:00:00';
-      els.remainingSub.textContent = 'Đã đầy 100% · Còn thiếu +0%';
-      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
-      els.detailEstimate.textContent = 'Đã đầy 100%';
-      if (els.detailStepPace) els.detailStepPace.textContent = 'Đã đầy 100%';
-      if (els.detailHwRow) els.detailHwRow.classList.add('hidden');
-      els.detailRemainingPct.textContent = '+0%';
-    } else if (remEstimate.source === 'unplugged') {
-      els.remainingTimer.textContent = '--:--:--';
-      els.remainingSub.textContent = 'Đang rút sạc · Cần +' + remEstimate.remainingPercent + '% để đầy';
-      els.detailEstimateLabel.textContent = 'Thiết bị báo dùng còn';
-      els.detailEstimate.textContent = latestSample ? formatEstimate(latestSample.dischargingTime) : 'Thiết bị chưa báo';
-      if (els.detailStepPace) els.detailStepPace.textContent = '--';
-      if (els.detailHwRow) els.detailHwRow.classList.add('hidden');
-      els.detailRemainingPct.textContent = '+' + remEstimate.remainingPercent + '%';
-    } else if (remEstimate.source === 'waiting_first_step') {
-      var startPct = store.activeSession ? store.activeSession.startLevel : (latestSample ? clampPercent(latestSample.level) : 0);
-      var nextPct = remEstimate.nextTriggerLevel || Math.min(100, startPct + 1);
-      els.remainingTimer.textContent = '--:--:--';
-      els.remainingSub.textContent =
-        'Chưa tính ở mốc ' + startPct + '% · Chờ lên ' + nextPct + '% để tự động tính';
-      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
-      els.detailEstimate.textContent = 'Chờ lên ' + nextPct + '%';
-      if (els.detailStepPace) els.detailStepPace.textContent = 'Chờ lên ' + nextPct + '%';
-      if (els.detailHwRow && els.detailHwEstimate) {
-        els.detailHwRow.classList.remove('hidden');
-        els.detailHwEstimate.textContent = latestSample ? formatEstimate(latestSample.chargingTime) : 'Thiết bị chưa báo';
-      }
-      els.detailRemainingPct.textContent = '+' + remEstimate.remainingPercent + '%';
-    } else if (remEstimate.source === 'dynamic_step' && remEstimate.secPerPercent !== null) {
-      var fullClock = formatClockOnly(remEstimate.estimatedFullAt);
-      var paceText = formatStepPace(remEstimate.secPerPercent);
-      els.remainingTimer.textContent = formatRemainingCountdown(remEstimate.seconds);
-      if (remEstimate.liveStretched) {
-        els.remainingSub.textContent =
-          'Còn thiếu +' + remEstimate.remainingPercent + '% · Đang sạc chậm hơn, có thể đang dùng máy (' + paceText + ' · đầy ~' + fullClock + ')';
-      } else if (remEstimate.trend === 'slower') {
-        els.remainingSub.textContent =
-          'Còn thiếu +' + remEstimate.remainingPercent + '% · Sạc chậm hơn, có thể đang dùng máy (' + remEstimate.lastStepRange + ': ' + formatStepPace(remEstimate.lastStepSecPerPct) + ' · đầy ~' + fullClock + ')';
-      } else if (remEstimate.trend === 'faster') {
-        els.remainingSub.textContent =
-          'Còn thiếu +' + remEstimate.remainingPercent + '% · Sạc nhanh hơn, có thể đang không dùng máy (' + remEstimate.lastStepRange + ': ' + formatStepPace(remEstimate.lastStepSecPerPct) + ' · đầy ~' + fullClock + ')';
-      } else {
-        els.remainingSub.textContent =
-          'Còn thiếu +' + remEstimate.remainingPercent + '% · Đo từ ' + remEstimate.lastStepRange + ' (' + paceText + ' · đầy ~' + fullClock + ')';
-      }
-      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
-      els.detailEstimate.textContent = formatEstimate(remEstimate.seconds);
-      if (els.detailStepPace) els.detailStepPace.textContent = paceText;
-      if (els.detailHwRow && els.detailHwEstimate) {
-        els.detailHwRow.classList.remove('hidden');
-        els.detailHwEstimate.textContent = latestSample ? formatEstimate(latestSample.chargingTime) : 'Thiết bị chưa báo';
-      }
-      els.detailRemainingPct.textContent = '+' + remEstimate.remainingPercent + '%';
-    } else {
-      els.remainingTimer.textContent = '--:--:--';
-      els.remainingSub.textContent = latestSample
-        ? 'Còn thiếu +' + remEstimate.remainingPercent + '% · Đang chờ cảm biến pin...'
-        : 'Đang chờ cảm biến thiết bị';
-      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
-      els.detailEstimate.textContent = latestSample ? 'Đang chờ dữ liệu...' : 'Chưa có dữ liệu';
-      if (els.detailStepPace) els.detailStepPace.textContent = '--';
-      if (els.detailHwRow) els.detailHwRow.classList.add('hidden');
-      els.detailRemainingPct.textContent = latestSample ? '+' + remEstimate.remainingPercent + '%' : '--%';
-    }
   }
 
   function renderAll() {
@@ -996,8 +759,6 @@
       els.detailDelta.textContent = '--%';
       els.detailRate.textContent = 'Chưa có dữ liệu';
     }
-
-    renderRemainingUI(calculateRemainingChargeTime(latestSample, store.activeSession, store.history, now));
 
     var canReset = Boolean(displaySession || (latestSample && latestSample.charging && pct < 100));
     if (els.btnResetSession) {
