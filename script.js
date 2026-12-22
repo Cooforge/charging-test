@@ -19,6 +19,42 @@
   var timerInterval = null;
   var heartbeatInterval = null;
   var activeChartPoints = [];
+  var SLEEP_PREFS_KEY = 'battery_monitor_sleep_prefs_v1';
+  var sleepOpen = false;
+  var autoSleepEnabled = loadAutoSleepPref();
+  var wakeLockSentinel = null;
+  var prevCharging = null;
+  var dismissedSessionId = null;
+  var lastSleepTapAt = 0;
+  var sleepHideTimer = null;
+  var DRIFT_PATTERN = [
+    { x: 0, y: 0 },
+    { x: 4, y: -4 },
+    { x: 6, y: 2 },
+    { x: 2, y: 6 },
+    { x: -4, y: 4 },
+    { x: -6, y: -2 },
+    { x: -2, y: -6 },
+  ];
+
+  function loadAutoSleepPref() {
+    try {
+      var raw = window.localStorage.getItem(SLEEP_PREFS_KEY);
+      if (!raw) return true;
+      var parsed = JSON.parse(raw);
+      return typeof parsed.autoEnterOnCharge === 'boolean' ? parsed.autoEnterOnCharge : true;
+    } catch (err) {
+      return true;
+    }
+  }
+
+  function saveAutoSleepPref(val) {
+    try {
+      window.localStorage.setItem(SLEEP_PREFS_KEY, JSON.stringify({ autoEnterOnCharge: Boolean(val) }));
+    } catch (err) {
+      // Ignore storage failure
+    }
+  }
 
   var els = {
     unsupportedBanner: document.getElementById('unsupported-banner'),
@@ -38,6 +74,12 @@
     rangeSub: document.getElementById('range-sub'),
     chargeTimer: document.getElementById('charge-timer'),
     timerSub: document.getElementById('timer-sub'),
+    rangeTimerGrid: document.getElementById('range-timer-grid'),
+    remainingCard: document.getElementById('remaining-card'),
+    remainingTimer: document.getElementById('remaining-timer'),
+    remainingSub: document.getElementById('remaining-sub'),
+    btnSleepMode: document.getElementById('btn-sleep-mode'),
+    chkAutoSleep: document.getElementById('chk-auto-sleep'),
     btnResetSession: document.getElementById('btn-reset-session'),
     resetConfirmInline: document.getElementById('reset-confirm-inline'),
     resetConfirmText: document.getElementById('reset-confirm-text'),
@@ -48,8 +90,25 @@
     detailEnd: document.getElementById('detail-end'),
     detailDelta: document.getElementById('detail-delta'),
     detailRate: document.getElementById('detail-rate'),
+    detailEstimateRow: document.getElementById('detail-estimate-row'),
+    detailEstimateLabel: document.getElementById('detail-estimate-label'),
+    detailEstimate: document.getElementById('detail-estimate'),
+    detailPaceRow: document.getElementById('detail-pace-row'),
+    detailStepPace: document.getElementById('detail-step-pace'),
+    detailHwRow: document.getElementById('detail-hw-row'),
+    detailHwEstimate: document.getElementById('detail-hw-estimate'),
+    detailRemainingRow: document.getElementById('detail-remaining-row'),
+    detailRemainingPct: document.getElementById('detail-remaining-pct'),
     detailSaved: document.getElementById('detail-saved'),
     detailCount: document.getElementById('detail-count'),
+    sleepOverlay: document.getElementById('sleep-overlay'),
+    sleepContent: document.getElementById('sleep-content'),
+    sleepPercent: document.getElementById('sleep-percent'),
+    sleepFrom: document.getElementById('sleep-from'),
+    sleepTo: document.getElementById('sleep-to'),
+    sleepTimer: document.getElementById('sleep-timer'),
+    sleepControls: document.getElementById('sleep-controls'),
+    btnSleepExit: document.getElementById('btn-sleep-exit'),
     chartSubtitle: document.getElementById('chart-subtitle'),
     chartMeta: document.getElementById('chart-meta'),
     chartWrap: document.getElementById('chart-wrap'),
@@ -158,20 +217,23 @@
     return 'chg_' + now + '_' + Math.random().toString(36).slice(2, 8);
   }
 
-  function appendSample(existing, t, level, force, late) {
+  function appendSample(existing, t, level, force) {
     var prev = existing[existing.length - 1];
     if (prev && !force && prev.level === level && t - prev.t < 60000) {
       return existing;
     }
-    var point = { t: t, level: level };
-    if (late && prev && prev.level !== level) point.g = true;
-    var next = existing.concat([point]);
+    var next = existing.concat([{ t: t, level: level }]);
     if (next.length <= MAX_SAMPLE_POINTS) return next;
-    // Luôn giữ điểm đầu tiên của mỗi mức % (dùng để tính thời gian) và điểm cuối
-    var kept = next.filter(function (p, i) {
-      return i === 0 || i === next.length - 1 || p.level !== next[i - 1].level;
-    });
-    return kept.slice(-MAX_SAMPLE_POINTS);
+    var first = next[0];
+    var last = next[next.length - 1];
+    var inner = next.slice(1, -1);
+    var innerTarget = MAX_SAMPLE_POINTS - 2;
+    var thinned = [];
+    for (var i = 0; i < innerTarget; i += 1) {
+      var idx = Math.floor((i * inner.length) / innerTarget);
+      thinned.push(inner[idx]);
+    }
+    return [first].concat(thinned, [last]);
   }
 
   function prependHistory(history, session) {
@@ -216,7 +278,7 @@
         };
       }
 
-      var updatedSamples = appendSample(active.samples, now, pct, false, gapDetected);
+      var updatedSamples = appendSample(active.samples, now, pct, false);
       var updated = {
         id: active.id,
         startTime: active.startTime,
@@ -383,6 +445,20 @@
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
 
+  function formatEstimate(seconds) {
+    if (typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0) {
+      return 'Thiết bị chưa báo';
+    }
+    if (seconds === 0) return '0 phút';
+    if (seconds < 60) return 'Dưới 1 phút';
+    var totalMin = Math.round(seconds / 60);
+    var h = Math.floor(totalMin / 60);
+    var m = totalMin % 60;
+    if (h === 0) return m + ' phút';
+    if (m === 0) return h + ' giờ';
+    return h + ' giờ ' + m + ' phút';
+  }
+
   function getDisplaySession() {
     return store.activeSession || store.lastCompletedSession || null;
   }
@@ -420,6 +496,145 @@
     }
     if (used === 0 || totalHours <= 0 || totalDelta <= 0) return null;
     return totalDelta / totalHours;
+  }
+
+  var STEP_RECENCY_WEIGHTS = [1.0, 0.55, 0.3, 0.16];
+  var MIN_VALID_SEC_PER_PCT = 5;
+
+  function extractUpwardStepRates(samples) {
+    if (!samples || samples.length < 2) return [];
+    var milestones = [samples[0]];
+    for (var i = 1; i < samples.length; i += 1) {
+      var pt = samples[i];
+      var last = milestones[milestones.length - 1];
+      if (pt.level > last.level && pt.t >= last.t) {
+        milestones.push(pt);
+      }
+    }
+    var steps = [];
+    for (var j = 1; j < milestones.length; j += 1) {
+      var prev = milestones[j - 1];
+      var curr = milestones[j];
+      var deltaPct = curr.level - prev.level;
+      var durationSec = (curr.t - prev.t) / 1000;
+      var secPerPct = durationSec / deltaPct;
+      if (deltaPct > 0 && secPerPct >= MIN_VALID_SEC_PER_PCT) {
+        steps.push({
+          fromLevel: prev.level,
+          toLevel: curr.level,
+          deltaPct: deltaPct,
+          durationSec: durationSec,
+          secPerPct: secPerPct,
+          endT: curr.t,
+        });
+      }
+    }
+    return steps;
+  }
+
+  function formatStepPace(secPerPct) {
+    if (typeof secPerPct !== 'number' || !isFinite(secPerPct) || secPerPct <= 0) {
+      return '--';
+    }
+    var rounded = Math.round(secPerPct);
+    if (rounded < 60) return rounded + ' giây / %';
+    var m = Math.floor(rounded / 60);
+    var s = rounded % 60;
+    if (s === 0) return m + ' phút / %';
+    return m + 'p ' + s + 's / %';
+  }
+
+  function emptyRemaining(remainingPercent, source, seconds, nextTriggerLevel) {
+    return {
+      seconds: seconds,
+      remainingPercent: remainingPercent,
+      source: source,
+      ratePerHour: null,
+      secPerPercent: null,
+      lastStepSecPerPct: null,
+      lastStepRange: null,
+      nextTriggerLevel: nextTriggerLevel || null,
+      stepsMeasured: 0,
+      trend: 'none',
+      liveStretched: false,
+      estimatedFullAt: null,
+    };
+  }
+
+  function calculateRemainingChargeTime(sample, activeSession, _history, now) {
+    if (!sample) {
+      return emptyRemaining(0, 'calibrating', null, null);
+    }
+    var pct = clampPercent(sample.level);
+    var remainingPercent = Math.max(0, 100 - pct);
+
+    if (pct >= 100 && sample.charging) {
+      return emptyRemaining(0, 'full', 0, null);
+    }
+    if (!sample.charging) {
+      return emptyRemaining(remainingPercent, 'unplugged', null, null);
+    }
+    if (!activeSession) {
+      return emptyRemaining(remainingPercent, 'waiting_first_step', null, Math.min(100, pct + 1));
+    }
+
+    var steps = extractUpwardStepRates(activeSession.samples);
+    if (steps.length === 0) {
+      var nextLvl = Math.min(100, Math.max(activeSession.startLevel, pct) + 1);
+      return emptyRemaining(remainingPercent, 'waiting_first_step', null, nextLvl);
+    }
+
+    var recentCount = Math.min(steps.length, STEP_RECENCY_WEIGHTS.length);
+    var weightedSum = 0;
+    var weightTotal = 0;
+    for (var age = 0; age < recentCount; age += 1) {
+      var step = steps[steps.length - 1 - age];
+      var w = STEP_RECENCY_WEIGHTS[age];
+      weightedSum += step.secPerPct * w;
+      weightTotal += w;
+    }
+    var baseSecPerPct = weightedSum / weightTotal;
+    var lastStep = steps[steps.length - 1];
+    var currentStepElapsedSec = Math.max(0, (now - lastStep.endT) / 1000);
+    var liveStretched = currentStepElapsedSec > baseSecPerPct * 1.15;
+    var effectiveSecPerPct = liveStretched
+      ? Math.min(baseSecPerPct * 3, currentStepElapsedSec)
+      : baseSecPerPct;
+
+    var trend = 'steady';
+    if (liveStretched) {
+      trend = 'slower';
+    } else if (steps.length >= 2) {
+      var prevStep = steps[steps.length - 2];
+      if (lastStep.secPerPct >= prevStep.secPerPct * 1.12) {
+        trend = 'slower';
+      } else if (lastStep.secPerPct <= prevStep.secPerPct * 0.88) {
+        trend = 'faster';
+      }
+    }
+
+    var seconds = Math.max(1, Math.round(remainingPercent * effectiveSecPerPct));
+    var ratePerHour = effectiveSecPerPct > 0 ? 3600 / effectiveSecPerPct : null;
+
+    return {
+      seconds: seconds,
+      remainingPercent: remainingPercent,
+      source: 'dynamic_step',
+      ratePerHour: ratePerHour,
+      secPerPercent: effectiveSecPerPct,
+      lastStepSecPerPct: lastStep.secPerPct,
+      lastStepRange: lastStep.fromLevel + '% → ' + lastStep.toLevel + '%',
+      nextTriggerLevel: null,
+      stepsMeasured: steps.length,
+      trend: trend,
+      liveStretched: liveStretched,
+      estimatedFullAt: now + seconds * 1000,
+    };
+  }
+
+  function formatRemainingCountdown(seconds) {
+    if (typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0) return '--:--:--';
+    return formatDuration(seconds * 1000);
   }
 
   function resetCurrentSession(currentStore, sample, now) {
@@ -662,6 +877,174 @@
         els.detailRate.textContent = rate === null ? 'Đang tính...' : rate.toFixed(1) + ' %/giờ';
       }
     }
+    if (latestSample && latestSample.charging && clampPercent(latestSample.level) < 100) {
+      renderRemainingUI(calculateRemainingChargeTime(latestSample, store.activeSession, store.history, now));
+    }
+    if (sleepOpen) {
+      renderSleepOverlay(now, latestSample ? clampPercent(latestSample.level) : null, latestSample ? Boolean(latestSample.charging) : false, displaySession);
+    }
+  }
+
+  function requestSleepWakeLock() {
+    if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function' || !sleepOpen) return;
+    navigator.wakeLock.request('screen').then(function (sentinel) {
+      if (!sleepOpen) {
+        sentinel.release().catch(function () {});
+        return;
+      }
+      wakeLockSentinel = sentinel;
+      sentinel.addEventListener('release', function () {
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      });
+    }).catch(function () {
+      // Trình duyệt hoặc hệ điều hành có thể từ chối khi pin quá yếu
+    });
+  }
+
+  function releaseSleepWakeLock() {
+    if (wakeLockSentinel) {
+      var s = wakeLockSentinel;
+      wakeLockSentinel = null;
+      s.release().catch(function () {});
+    }
+  }
+
+  function requestSleepFullscreen() {
+    try {
+      if (!document.fullscreenElement && typeof document.documentElement.requestFullscreen === 'function') {
+        var p = document.documentElement.requestFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      }
+    } catch (err) {
+      // Một số trình duyệt yêu cầu tương tác chạm trước khi toàn màn hình
+    }
+  }
+
+  function scheduleDimSleepControls() {
+    if (!els.sleepControls) return;
+    els.sleepControls.classList.remove('dimmed');
+    if (sleepHideTimer) window.clearTimeout(sleepHideTimer);
+    sleepHideTimer = window.setTimeout(function () {
+      if (els.sleepControls) els.sleepControls.classList.add('dimmed');
+    }, 3500);
+  }
+
+  function enterSleepMode() {
+    sleepOpen = true;
+    if (els.sleepOverlay) els.sleepOverlay.classList.remove('hidden');
+    requestSleepWakeLock();
+    requestSleepFullscreen();
+    scheduleDimSleepControls();
+    renderSleepOverlay(
+      Date.now(),
+      latestSample ? clampPercent(latestSample.level) : null,
+      latestSample ? Boolean(latestSample.charging) : false,
+      getDisplaySession()
+    );
+  }
+
+  function exitSleepMode() {
+    sleepOpen = false;
+    dismissedSessionId = store.activeSession ? store.activeSession.id : null;
+    if (els.sleepOverlay) els.sleepOverlay.classList.add('hidden');
+    if (sleepHideTimer) {
+      window.clearTimeout(sleepHideTimer);
+      sleepHideTimer = null;
+    }
+    releaseSleepWakeLock();
+    try {
+      if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        var p = document.exitFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      }
+    } catch (err) {
+      // Bỏ qua nếu không ở chế độ toàn màn hình
+    }
+  }
+
+  function renderSleepOverlay(now, pct, charging, displaySession) {
+    if (!els.sleepOverlay || !sleepOpen) return;
+    var isFull = charging && pct !== null && pct >= 100;
+    els.sleepPercent.className = 'sleep-percent mono' + (isFull ? ' full' : charging ? ' charging' : '');
+    els.sleepPercent.innerHTML = (pct === null ? '--' : pct) + '<span class="sleep-unit">%</span>';
+    if (displaySession) {
+      els.sleepFrom.textContent = displaySession.startLevel + '%';
+      els.sleepTo.textContent = getSessionEndLevel(displaySession) + '%';
+      els.sleepTimer.textContent = formatDuration(getSessionDuration(displaySession, now));
+    } else {
+      els.sleepFrom.textContent = '--%';
+      els.sleepTo.textContent = '--%';
+      els.sleepTimer.textContent = '00:00:00';
+    }
+    var bucket = Math.floor(Math.max(0, now) / 60000);
+    var offset = DRIFT_PATTERN[bucket % DRIFT_PATTERN.length];
+    if (els.sleepContent) {
+      els.sleepContent.style.transform = 'translate3d(' + offset.x + 'px, ' + offset.y + 'px, 0)';
+    }
+  }
+
+  function renderRemainingUI(remEstimate) {
+    var showRemaining = Boolean(latestSample && latestSample.charging && clampPercent(latestSample.level) < 100);
+    if (els.remainingCard) {
+      els.remainingCard.classList.toggle('hidden', !showRemaining);
+    }
+    if (els.rangeTimerGrid) {
+      els.rangeTimerGrid.classList.toggle('two-cols', !showRemaining);
+    }
+    if (els.detailEstimateRow) els.detailEstimateRow.classList.toggle('hidden', !showRemaining);
+    if (els.detailPaceRow) els.detailPaceRow.classList.toggle('hidden', !showRemaining);
+    if (els.detailHwRow) els.detailHwRow.classList.toggle('hidden', !showRemaining);
+    if (els.detailRemainingRow) els.detailRemainingRow.classList.toggle('hidden', !showRemaining);
+
+    if (!showRemaining) {
+      return;
+    }
+
+    if (remEstimate.source === 'waiting_first_step') {
+      var startPct = store.activeSession ? store.activeSession.startLevel : (latestSample ? clampPercent(latestSample.level) : 0);
+      var nextPct = remEstimate.nextTriggerLevel || Math.min(100, startPct + 1);
+      els.remainingTimer.textContent = '--:--:--';
+      els.remainingSub.textContent =
+        'Chưa tính ở mốc đầu ' + startPct + '% · Chờ lên ' + nextPct + '% để tự động tính';
+      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
+      els.detailEstimate.textContent = 'Chờ lên ' + nextPct + '%';
+      if (els.detailStepPace) els.detailStepPace.textContent = 'Chờ lên ' + nextPct + '%';
+      if (els.detailHwEstimate) {
+        els.detailHwEstimate.textContent = latestSample ? formatEstimate(latestSample.chargingTime) : 'Thiết bị chưa báo';
+      }
+      els.detailRemainingPct.textContent = '+' + remEstimate.remainingPercent + '%';
+    } else if (remEstimate.source === 'dynamic_step' && remEstimate.secPerPercent !== null) {
+      var fullClock = formatClockOnly(remEstimate.estimatedFullAt);
+      var paceText = formatStepPace(remEstimate.secPerPercent);
+      els.remainingTimer.textContent = formatRemainingCountdown(remEstimate.seconds);
+      if (remEstimate.liveStretched) {
+        els.remainingSub.textContent =
+          'Còn thiếu +' + remEstimate.remainingPercent + '% · Đang chậm hơn (dùng máy · ' + paceText + ' · đầy ~' + fullClock + ')';
+      } else if (remEstimate.trend === 'slower') {
+        els.remainingSub.textContent =
+          'Còn thiếu +' + remEstimate.remainingPercent + '% · Chậm hơn bước trước (' + remEstimate.lastStepRange + ': ' + formatStepPace(remEstimate.lastStepSecPerPct) + ' · đầy ~' + fullClock + ')';
+      } else if (remEstimate.trend === 'faster') {
+        els.remainingSub.textContent =
+          'Còn thiếu +' + remEstimate.remainingPercent + '% · Nhanh hơn bước trước (' + remEstimate.lastStepRange + ': ' + formatStepPace(remEstimate.lastStepSecPerPct) + ' · đầy ~' + fullClock + ')';
+      } else {
+        els.remainingSub.textContent =
+          'Còn thiếu +' + remEstimate.remainingPercent + '% · Đo từ ' + remEstimate.lastStepRange + ' (' + paceText + ' · đầy ~' + fullClock + ')';
+      }
+      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
+      els.detailEstimate.textContent = formatEstimate(remEstimate.seconds);
+      if (els.detailStepPace) els.detailStepPace.textContent = paceText;
+      if (els.detailHwEstimate) {
+        els.detailHwEstimate.textContent = latestSample ? formatEstimate(latestSample.chargingTime) : 'Thiết bị chưa báo';
+      }
+      els.detailRemainingPct.textContent = '+' + remEstimate.remainingPercent + '%';
+    } else {
+      els.remainingTimer.textContent = '--:--:--';
+      els.remainingSub.textContent = 'Còn thiếu +' + remEstimate.remainingPercent + '% · Đang chờ cảm biến pin...';
+      els.detailEstimateLabel.textContent = 'Thời gian dự kiến còn lại';
+      els.detailEstimate.textContent = 'Đang chờ dữ liệu...';
+      if (els.detailStepPace) els.detailStepPace.textContent = '--';
+      els.detailRemainingPct.textContent = '+' + remEstimate.remainingPercent + '%';
+    }
   }
 
   function renderAll() {
@@ -760,6 +1143,8 @@
       els.detailRate.textContent = 'Chưa có dữ liệu';
     }
 
+    renderRemainingUI(calculateRemainingChargeTime(latestSample, store.activeSession, store.history, now));
+
     var canReset = Boolean(displaySession || (latestSample && latestSample.charging && pct < 100));
     if (els.btnResetSession) {
       els.btnResetSession.disabled = !canReset;
@@ -772,6 +1157,9 @@
 
     renderChart(displaySession);
     renderHistory();
+    if (sleepOpen) {
+      renderSleepOverlay(now, pct, charging, displaySession);
+    }
   }
 
   function applySample(battery, isResume) {
@@ -782,10 +1170,26 @@
       dischargingTime: battery.dischargingTime,
     };
     var now = Date.now();
+    var pct = clampPercent(latestSample.level);
     var result = reconcile(store, latestSample, now, isResume);
     if (result.changed) {
       saveStore(result.store);
     }
+
+    var activeId = store.activeSession ? store.activeSession.id : null;
+    if (!latestSample.charging) {
+      dismissedSessionId = null;
+    } else if (
+      autoSleepEnabled &&
+      prevCharging === false &&
+      pct < 100 &&
+      activeId !== dismissedSessionId &&
+      !sleepOpen
+    ) {
+      enterSleepMode();
+    }
+    prevCharging = Boolean(latestSample.charging);
+
     renderAll();
   }
 
@@ -908,6 +1312,41 @@
     els.btnExportCsv.addEventListener('click', exportCsv);
     els.btnExportJson.addEventListener('click', exportJson);
 
+    if (els.chkAutoSleep) {
+      els.chkAutoSleep.checked = autoSleepEnabled;
+      els.chkAutoSleep.addEventListener('change', function () {
+        autoSleepEnabled = Boolean(els.chkAutoSleep.checked);
+        saveAutoSleepPref(autoSleepEnabled);
+      });
+    }
+    if (els.btnSleepMode) {
+      els.btnSleepMode.addEventListener('click', enterSleepMode);
+    }
+    if (els.btnSleepExit) {
+      els.btnSleepExit.addEventListener('click', function (e) {
+        e.stopPropagation();
+        exitSleepMode();
+      });
+    }
+    if (els.sleepOverlay) {
+      els.sleepOverlay.addEventListener('click', function () {
+        requestSleepFullscreen();
+        var t = Date.now();
+        if (t - lastSleepTapAt < 320) {
+          lastSleepTapAt = 0;
+          exitSleepMode();
+          return;
+        }
+        lastSleepTapAt = t;
+        scheduleDimSleepControls();
+      });
+    }
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && sleepOpen) {
+        exitSleepMode();
+      }
+    });
+
     els.btnResetSession.addEventListener('click', function () {
       var isChargingBelowFull = latestSample && latestSample.charging && clampPercent(latestSample.level) < 100;
       els.resetConfirmText.textContent = isChargingBelowFull
@@ -984,8 +1423,9 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') {
         flushOnExit();
-      } else if (batteryRef) {
-        applySample(batteryRef, true);
+      } else {
+        if (sleepOpen) requestSleepWakeLock();
+        if (batteryRef) applySample(batteryRef, true);
       }
     });
     window.addEventListener('pagehide', flushOnExit);
@@ -1064,62 +1504,4 @@
   }
 
   init();
-})();
-
-// Chế độ ngủ đông: nền đen, giữ màn hình sáng, tự bật khi cắm sạc
-(function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var screenEl = $('sleep-screen');
-  var lock = null;
-  var wasCharging = false;
-  var ticks = 0;
-
-  function keepAwake() {
-    if (screenEl.hidden || lock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
-    navigator.wakeLock.request('screen').then(function (l) {
-      if (screenEl.hidden) { l.release(); return; }
-      lock = l;
-      l.addEventListener('release', function () { lock = null; });
-    }).catch(function () {});
-  }
-
-  function fullscreen() {
-    var el = document.documentElement;
-    var request = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (!request || document.fullscreenElement) return;
-    var result = request.call(el);
-    if (result && result.catch) result.catch(function () {});
-  }
-
-  function update() {
-    var charging = $('state-readout').classList.contains('charging') ||
-      $('state-readout').classList.contains('full');
-    if (charging && !wasCharging) open();
-    if (!charging && wasCharging) close();
-    wasCharging = charging;
-    if (screenEl.hidden) return;
-    $('sleep-pct').textContent = $('battery-level').textContent.replace(/[\s%]/g, '') + '%';
-    $('sleep-from').textContent = $('range-from').textContent;
-    $('sleep-to').textContent = $('range-to').textContent;
-    $('sleep-time').textContent = $('charge-timer').textContent;
-    // Xê dịch nhẹ mỗi phút để tránh lưu ảnh trên màn hình
-    ticks += 1;
-    $('sleep-box').style.transform = 'translateY(' + ((Math.floor(ticks / 60) % 5) - 2) * 6 + 'px)';
-    keepAwake();
-  }
-
-  function open() { screenEl.hidden = false; update(); }
-
-  function close() {
-    screenEl.hidden = true;
-    if (lock) lock.release();
-    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
-  }
-
-  $('btn-sleep').addEventListener('click', function () { open(); fullscreen(); });
-  // Trình duyệt chỉ cho vào toàn màn hình sau một lần chạm
-  screenEl.addEventListener('click', fullscreen);
-  screenEl.addEventListener('dblclick', close);
-  document.addEventListener('visibilitychange', keepAwake);
-  setInterval(update, 1000);
 })();

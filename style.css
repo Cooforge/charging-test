@@ -267,7 +267,7 @@ body {
 
 .range-timer-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   padding-top: 20px;
 }
@@ -667,6 +667,155 @@ body {
   }
 }
 
+.range-timer-grid.two-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sleep-auto-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  margin-left: auto;
+}
+
+.sleep-auto-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--text);
+  cursor: pointer;
+}
+
+/* Chế độ ngủ đông — Pure OLED Black Always-On Display */
+.sleep-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #000000;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  user-select: none;
+  overflow: hidden;
+}
+
+.sleep-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transition: transform 1s ease-out;
+}
+
+.sleep-percent {
+  font-size: clamp(92px, 18vw, 132px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: #f1f5f9;
+}
+
+.sleep-percent.charging {
+  color: #34d399;
+}
+
+.sleep-percent.full {
+  color: #60a5fa;
+}
+
+.sleep-unit {
+  font-size: 0.4em;
+  font-weight: 500;
+  color: #737373;
+  margin-left: 4px;
+}
+
+.sleep-range {
+  margin-top: 32px;
+  font-size: clamp(20px, 4vw, 28px);
+  color: #d4d4d4;
+}
+
+.sleep-range strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sleep-timer-block {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.sleep-timer-label {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #737373;
+  margin-bottom: 8px;
+}
+
+.sleep-timer {
+  font-size: clamp(42px, 9vw, 60px);
+  font-weight: 600;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.sleep-controls {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.45s ease;
+}
+
+.sleep-controls.dimmed {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sleep-exit-btn {
+  min-height: 42px;
+  padding: 8px 24px;
+  border-radius: 999px;
+  border: 1px solid #404040;
+  background: rgba(23, 23, 23, 0.92);
+  color: #e5e5e5;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sleep-exit-btn:hover {
+  background: #262626;
+}
+
+.sleep-hint {
+  font-size: 12px;
+  color: #737373;
+}
+
+@media (max-width: 760px) {
+  .range-timer-grid.two-cols {
+    grid-template-columns: 1fr;
+  }
+  .sleep-auto-toggle {
+    margin-left: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -675,12 +824,3 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
-
-/* Chế độ ngủ đông */
-#sleep-screen { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: #000; color: #94a3b8; text-align: center; font-size: 18px; user-select: none; }
-#sleep-screen[hidden] { display: none; }
-#sleep-box { display: grid; gap: 10px; }
-#sleep-pct { font: 700 min(28vw, 38vh) / 1 "JetBrains Mono", monospace; color: #e2e8f0; }
-#sleep-time { font: 600 40px "JetBrains Mono", monospace; color: #e2e8f0; }
-.sleep-label { font-size: 13px; color: #64748b; margin-top: 12px; }
-#sleep-exit { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); padding: 10px 28px; background: #000; color: #64748b; border: 1px solid #334155; border-radius: 999px; }

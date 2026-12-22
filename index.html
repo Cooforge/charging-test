@@ -107,7 +107,7 @@
             </div>
           </div>
 
-          <div class="range-timer-grid">
+          <div class="range-timer-grid" id="range-timer-grid">
             <div class="metric-primary">
               <div class="metric-label">Dải sạc phiên hiện tại / gần nhất</div>
               <div class="range-display" id="charge-range">
@@ -122,13 +122,25 @@
               <div class="timer-display mono" id="charge-timer">00:00:00</div>
               <div class="meta-line" id="timer-sub">Đầy 100% hoặc rút sạc sẽ tự dừng</div>
             </div>
+
+            <div class="metric-primary hidden" id="remaining-card">
+              <div class="metric-label">Thời gian dự kiến còn lại</div>
+              <div class="timer-display mono" id="remaining-timer">--:--:--</div>
+              <div class="meta-line" id="remaining-sub">Đang chờ cảm biến thiết bị</div>
+            </div>
           </div>
 
           <div class="session-actions">
-            <button type="button" id="btn-sleep" class="btn btn-primary">Chế độ ngủ đông</button>
+            <button type="button" id="btn-sleep-mode" class="btn btn-primary">
+              Chế độ ngủ đông
+            </button>
             <button type="button" id="btn-reset-session" class="btn btn-secondary">
               Đặt lại phiên
             </button>
+            <label class="sleep-auto-toggle">
+              <input type="checkbox" id="chk-auto-sleep" checked />
+              <span>Tự bật khi cắm sạc</span>
+            </label>
             <div id="reset-confirm-inline" class="reset-confirm hidden" role="region" aria-label="Xác nhận đặt lại phiên">
               <span class="reset-confirm-text" id="reset-confirm-text">
                 Đặt lại phiên đo hiện tại về 00:00:00? Lịch sử đã lưu vẫn giữ nguyên.
@@ -162,6 +174,22 @@
             <div class="telemetry-row">
               <dt>Tốc độ sạc thực đo</dt>
               <dd class="mono" id="detail-rate">Đang tính...</dd>
+            </div>
+            <div class="telemetry-row hidden" id="detail-estimate-row">
+              <dt id="detail-estimate-label">Thời gian dự kiến còn lại</dt>
+              <dd class="mono" id="detail-estimate">Chưa có dữ liệu</dd>
+            </div>
+            <div class="telemetry-row hidden" id="detail-pace-row">
+              <dt>Nhịp sạc mỗi 1%</dt>
+              <dd class="mono" id="detail-step-pace">--</dd>
+            </div>
+            <div class="telemetry-row hidden" id="detail-hw-row">
+              <dt>Cảm biến phần cứng báo</dt>
+              <dd class="mono" id="detail-hw-estimate">Thiết bị chưa báo</dd>
+            </div>
+            <div class="telemetry-row hidden" id="detail-remaining-row">
+              <dt>Phần trăm còn thiếu</dt>
+              <dd class="mono" id="detail-remaining-pct">--%</dd>
             </div>
             <div class="telemetry-row">
               <dt>Lưu gần nhất trên máy</dt>
@@ -256,14 +284,23 @@
       </div>
     </footer>
 
-    <script src="script.js"></script>
-    <div id="sleep-screen" role="dialog" aria-label="Chế độ ngủ đông" hidden>
-      <div id="sleep-box">
-        <div id="sleep-pct">--%</div>
-        <div>Sạc từ <b id="sleep-from">--%</b> đến <b id="sleep-to">--%</b></div>
-        <div class="sleep-label">Thời gian sạc</div>
-        <div id="sleep-time">00:00:00</div>
+    <div id="sleep-overlay" class="sleep-overlay hidden" role="dialog" aria-modal="true" aria-label="Chế độ ngủ đông">
+      <div class="sleep-content" id="sleep-content">
+        <div class="sleep-percent mono" id="sleep-percent">--<span class="sleep-unit">%</span></div>
+        <div class="sleep-range">
+          Sạc từ <strong class="mono" id="sleep-from">--%</strong> đến <strong class="mono" id="sleep-to">--%</strong>
+        </div>
+        <div class="sleep-timer-block">
+          <div class="sleep-timer-label">Thời gian sạc</div>
+          <div class="sleep-timer mono" id="sleep-timer">00:00:00</div>
+        </div>
+      </div>
+      <div class="sleep-controls" id="sleep-controls">
+        <button type="button" id="btn-sleep-exit" class="sleep-exit-btn">Thoát chế độ ngủ đông</button>
+        <span class="sleep-hint">Chạm đúp vào màn hình hoặc nhấn Esc để thoát</span>
       </div>
     </div>
+
+    <script src="script.js"></script>
   </body>
 </html>
