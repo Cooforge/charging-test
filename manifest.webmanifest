@@ -5,7 +5,7 @@
   "description": "Theo dõi phần trăm pin thực tế, thời gian đã sạc và thời gian dự kiến còn lại, hoạt động ngoại tuyến.",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "theme_color": "#0F172A",
   "background_color": "#F6F8FA",
   "lang": "vi",

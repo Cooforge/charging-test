@@ -1102,8 +1102,6 @@
     $('sleep-from').textContent = $('range-from').textContent;
     $('sleep-to').textContent = $('range-to').textContent;
     $('sleep-time').textContent = $('charge-timer').textContent;
-    $('sleep-hint').textContent = !navigator.wakeLock ? 'Trình duyệt không giữ được màn hình sáng' :
-      (document.fullscreenElement ? '' : 'Chạm để mở toàn màn hình');
     // Xê dịch nhẹ mỗi phút để tránh lưu ảnh trên màn hình
     ticks += 1;
     $('sleep-box').style.transform = 'translateY(' + ((Math.floor(ticks / 60) % 5) - 2) * 6 + 'px)';
@@ -1119,8 +1117,9 @@
   }
 
   $('btn-sleep').addEventListener('click', function () { open(); fullscreen(); });
+  // Trình duyệt chỉ cho vào toàn màn hình sau một lần chạm
   screenEl.addEventListener('click', fullscreen);
-  $('sleep-exit').addEventListener('click', function (e) { e.stopPropagation(); close(); });
+  screenEl.addEventListener('dblclick', close);
   document.addEventListener('visibilitychange', keepAwake);
   setInterval(update, 1000);
 })();
