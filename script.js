@@ -1065,3 +1065,62 @@
 
   init();
 })();
+
+// Chế độ ngủ đông: nền đen, giữ màn hình sáng, tự bật khi cắm sạc
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var screenEl = $('sleep-screen');
+  var lock = null;
+  var wasCharging = false;
+  var ticks = 0;
+
+  function keepAwake() {
+    if (screenEl.hidden || lock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      if (screenEl.hidden) { l.release(); return; }
+      lock = l;
+      l.addEventListener('release', function () { lock = null; });
+    }).catch(function () {});
+  }
+
+  function fullscreen() {
+    var el = document.documentElement;
+    var request = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!request || document.fullscreenElement) return;
+    var result = request.call(el);
+    if (result && result.catch) result.catch(function () {});
+  }
+
+  function update() {
+    var charging = $('state-readout').classList.contains('charging') ||
+      $('state-readout').classList.contains('full');
+    if (charging && !wasCharging) open();
+    if (!charging && wasCharging) close();
+    wasCharging = charging;
+    if (screenEl.hidden) return;
+    $('sleep-pct').textContent = $('battery-level').textContent.replace(/[\s%]/g, '') + '%';
+    $('sleep-from').textContent = $('range-from').textContent;
+    $('sleep-to').textContent = $('range-to').textContent;
+    $('sleep-time').textContent = $('charge-timer').textContent;
+    $('sleep-hint').textContent = !navigator.wakeLock ? 'Trình duyệt không giữ được màn hình sáng' :
+      (document.fullscreenElement ? '' : 'Chạm để mở toàn màn hình');
+    // Xê dịch nhẹ mỗi phút để tránh lưu ảnh trên màn hình
+    ticks += 1;
+    $('sleep-box').style.transform = 'translateY(' + ((Math.floor(ticks / 60) % 5) - 2) * 6 + 'px)';
+    keepAwake();
+  }
+
+  function open() { screenEl.hidden = false; update(); }
+
+  function close() {
+    screenEl.hidden = true;
+    if (lock) lock.release();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+  }
+
+  $('btn-sleep').addEventListener('click', function () { open(); fullscreen(); });
+  screenEl.addEventListener('click', fullscreen);
+  $('sleep-exit').addEventListener('click', function (e) { e.stopPropagation(); close(); });
+  document.addEventListener('visibilitychange', keepAwake);
+  setInterval(update, 1000);
+})();

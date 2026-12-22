@@ -125,6 +125,7 @@
           </div>
 
           <div class="session-actions">
+            <button type="button" id="btn-sleep" class="btn btn-primary">Chế độ ngủ đông</button>
             <button type="button" id="btn-reset-session" class="btn btn-secondary">
               Đặt lại phiên
             </button>
@@ -256,5 +257,15 @@
     </footer>
 
     <script src="script.js"></script>
+    <div id="sleep-screen" role="dialog" aria-label="Chế độ ngủ đông" hidden>
+      <div id="sleep-box">
+        <div id="sleep-pct">--%</div>
+        <div>Sạc từ <b id="sleep-from">--%</b> đến <b id="sleep-to">--%</b></div>
+        <div class="sleep-label">Thời gian sạc</div>
+        <div id="sleep-time">00:00:00</div>
+        <div class="sleep-label" id="sleep-hint">Chạm để mở toàn màn hình</div>
+      </div>
+      <button type="button" id="sleep-exit">Thoát</button>
+    </div>
   </body>
 </html>
