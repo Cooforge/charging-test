@@ -1,5 +1,5 @@
 /* Service Worker ngoại tuyến cho Giám sát Pin (GitHub Pages) */
-var CACHE_NAME = 'giam-sat-pin-offline-v1';
+var CACHE_NAME = 'giam-sat-pin-offline-v2';
 var CORE_ASSETS = ['./', './index.html', './style.css', './script.js', './manifest.webmanifest'];
 
 self.addEventListener('install', function (event) {
